@@ -1,0 +1,2622 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Budget Famille — Pilotage Budgétaire & Reste à Vivre</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <!-- PDF.js pour la lecture locale des relevés bancaires PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            // Palette Beige (fonds clairs, surfaces douces, bordures sable)
+            beige: {
+              50: '#FAF7F2',
+              100: '#F5EFE6',
+              200: '#EAE0D0',
+              300: '#D8C8B0',
+              400: '#BFA98B',
+            },
+            // Palette Burgundy / Bordeaux (sorties prévues, accents profonds, textes contrastés)
+            burgundy: {
+              50: '#F9ECEE',
+              100: '#F0D3D8',
+              200: '#DF9FA9',
+              500: '#7A2230',
+              600: '#5E1924',
+              700: '#471119',
+              800: '#320B11',
+            },
+            // Palette Vert Sapin (rentrées, reste à vivre, validation, accents positifs)
+            sapin: {
+              50: '#EAF3EE',
+              100: '#CEE3D7',
+              200: '#9AC2AC',
+              500: '#2D5A47',
+              600: '#1B4332',
+              700: '#133124',
+              800: '#0C2118',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F5EFE6;
+      color: #1B4332;
+    }
+    .card-soft {
+      background: #FAF7F2;
+      border: 1px solid #D8C8B0;
+      box-shadow: 0 4px 18px -4px rgba(27, 67, 50, 0.06);
+    }
+    .tab-active {
+      background-color: #5E1924;
+      color: #FAF7F2;
+      border: 1px solid #5E1924;
+      box-shadow: 0 2px 8px rgba(94, 25, 36, 0.22);
+    }
+    .tab-inactive {
+      color: #1B4332;
+      background-color: #FAF7F2;
+      border: 1px solid #D8C8B0;
+    }
+    .tab-inactive:hover {
+      background-color: #EAE0D0;
+      color: #5E1924;
+      border-color: #BFA98B;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F5EFE6;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #BFA98B;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #5E1924;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-sapin-100 selection:text-sapin-800">
+
+  <!-- Notification Toast -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Modale de confirmation personnalisée -->
+  <div id="confirm-modal" class="fixed inset-0 bg-sapin-800/45 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-beige-50 rounded-2xl max-w-md w-full p-6 shadow-xl border border-beige-300">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-full bg-burgundy-100 text-burgundy-600 border border-burgundy-200 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <h3 id="confirm-title" class="font-display font-bold text-lg text-burgundy-700">Confirmation</h3>
+      </div>
+      <p id="confirm-message" class="text-sm text-sapin-700 mb-6 leading-relaxed"></p>
+      <div class="flex justify-end gap-3">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-xl text-sm font-medium text-sapin-700 bg-beige-100 hover:bg-beige-200 border border-beige-300 transition">Annuler</button>
+        <button id="confirm-ok" class="px-4 py-2 rounded-xl text-sm font-semibold bg-burgundy-600 hover:bg-burgundy-700 text-beige-50 transition shadow-xs">Confirmer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EN-TÊTE PRINCIPAL (Beige, Burgundy & Vert Sapin) -->
+  <header class="bg-beige-50/95 backdrop-blur-xs border-b border-beige-300 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <!-- Ligne supérieure : Logo + Sélecteurs globaux + Sauvegarde -->
+      <div class="py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <!-- Logo & Titre -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-burgundy-600 text-beige-50 border border-burgundy-700 flex items-center justify-center shadow-sm">
+            <i data-lucide="wallet" class="w-5 h-5 text-beige-100"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="font-display font-extrabold text-lg sm:text-xl text-burgundy-700 tracking-tight">Budget Famille</h1>
+              <span class="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sapin-50 text-sapin-700 border border-sapin-200">
+                <i data-lucide="shield-check" class="w-3 h-3"></i> 100% Local
+              </span>
+            </div>
+            <p class="text-xs text-sapin-700/85 hidden sm:block">Pilotage familial, 4x sans frais & reste à vivre</p>
+          </div>
+        </div>
+
+        <!-- Filtres Globaux : Mois & Compte Bancaire -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3 order-3 lg:order-2 w-full lg:w-auto justify-between sm:justify-start">
+          <!-- Navigateur de Mois -->
+          <div class="flex items-center bg-beige-100 rounded-xl p-1 border border-beige-300">
+            <button onclick="changeMonth(-1)" class="p-1.5 rounded-lg hover:bg-beige-50 text-burgundy-600 transition" title="Mois précédent">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            </button>
+            <div class="px-3 py-1 text-sm font-bold text-sapin-800 min-w-[140px] text-center capitalize" id="current-month-label">
+              Décembre 2026
+            </div>
+            <button onclick="changeMonth(1)" class="p-1.5 rounded-lg hover:bg-beige-50 text-burgundy-600 transition" title="Mois suivant">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- Filtre par Compte Bancaire -->
+          <div class="relative flex items-center">
+            <i data-lucide="landmark" class="w-4 h-4 text-sapin-700 absolute left-3 pointer-events-none"></i>
+            <select id="global-account-filter" onchange="setAccountFilter(this.value)" class="pl-9 pr-8 py-2 bg-sapin-50 border border-sapin-200 text-sapin-800 text-sm font-bold rounded-xl focus:outline-none focus:ring-2 focus:ring-sapin-500 cursor-pointer">
+              <option value="all">Tous les comptes</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Boutons Sauvegarde JSON / Restauration -->
+        <div class="flex items-center gap-1.5 order-2 lg:order-3">
+          <button onclick="exportBackupJSON()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-beige-100 hover:bg-beige-200 text-sapin-800 border border-beige-300 transition" title="Télécharger une sauvegarde complète">
+            <i data-lucide="download" class="w-3.5 h-3.5 text-sapin-600"></i>
+            <span class="hidden md:inline">Sauvegarder</span>
+          </button>
+          <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-beige-100 hover:bg-beige-200 text-sapin-800 border border-beige-300 transition cursor-pointer" title="Restaurer un fichier de sauvegarde JSON">
+            <i data-lucide="upload" class="w-3.5 h-3.5 text-burgundy-600"></i>
+            <span class="hidden md:inline">Restaurer</span>
+            <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importBackupJSON(event)" />
+          </label>
+          <button onclick="confirmResetDefault()" class="p-2 rounded-xl text-burgundy-600/75 hover:text-burgundy-700 hover:bg-burgundy-50 border border-transparent hover:border-burgundy-200 transition" title="Réinitialiser aux données 2026">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation par onglets -->
+      <nav class="flex items-center gap-1.5 overflow-x-auto pb-3 pt-1 no-scrollbar" id="main-tabs">
+        <button onclick="switchTab('dashboard')" data-tab="dashboard" class="tab-btn tab-active flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span>1. Tableau de bord</span>
+        </button>
+        <button onclick="switchTab('transactions')" data-tab="transactions" class="tab-btn tab-inactive flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          <span>2. Import Relevés (CSV/PDF)</span>
+        </button>
+        <button onclick="switchTab('installments')" data-tab="installments" class="tab-btn tab-inactive flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition">
+          <i data-lucide="calendar-clock" class="w-4 h-4"></i>
+          <span>3. Achats 4x & Rentrées datées</span>
+        </button>
+        <button onclick="switchTab('recurring')" data-tab="recurring" class="tab-btn tab-inactive flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition">
+          <i data-lucide="repeat" class="w-4 h-4"></i>
+          <span>4. Charges & Recettes fixes</span>
+        </button>
+        <button onclick="switchTab('savings')" data-tab="savings" class="tab-btn tab-inactive flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition">
+          <i data-lucide="piggy-bank" class="w-4 h-4"></i>
+          <span>5. Épargne & Catégories</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- CONTENU PRINCIPAL -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- =====================================================================
+         BANDEAU PRINCIPAL DE PILOTAGE (4 CARTES KPI TOUJOURS VISIBLES)
+         ===================================================================== -->
+    <section aria-label="Bandeau de pilotage financier" class="bg-burgundy-600 rounded-3xl p-4 sm:p-5 shadow-lg border border-burgundy-700">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5 px-1">
+        <div class="flex items-center gap-2 text-beige-50">
+          <span class="w-2 h-2 rounded-full bg-sapin-200"></span>
+          <span class="text-xs font-bold uppercase tracking-wider text-beige-100">Synthèse budgétaire en direct</span>
+          <span class="text-xs text-beige-200/70">•</span>
+          <span id="banner-context-label" class="text-xs font-semibold text-sapin-100">Tous les comptes — Décembre 2026</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="openQuickInstallmentForm()" class="inline-flex items-center gap-2 text-xs sm:text-sm font-extrabold px-4 py-2.5 rounded-xl bg-burgundy-700 hover:bg-burgundy-800 text-cream border border-burgundy-500/60 shadow-md transition transform hover:-translate-y-0.5">
+            <i data-lucide="split" class="w-4 h-4 shrink-0"></i>
+            <span>+ Ajouter un achat en 3x / 4x</span>
+          </button>
+          <button onclick="switchTab('installments')" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-sapin-700 hover:bg-sapin-800 text-white transition">
+            + Rentrée datée
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+        <!-- 1. RENTRÉES D'ARGENT -->
+        <div class="bg-beige-50 rounded-2xl p-4 sm:p-5 border border-beige-300 flex flex-col justify-between">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="text-[11px] font-bold uppercase tracking-wider text-sapin-700">1. Rentrées d'argent</p>
+              <h2 id="kpi-income" class="font-display font-extrabold text-2xl sm:text-[26px] text-sapin-700 mt-1">0,00 €</h2>
+            </div>
+            <div class="w-9 h-9 rounded-xl bg-sapin-100 text-sapin-700 border border-sapin-200 flex items-center justify-center shrink-0">
+              <i data-lucide="arrow-down-left" class="w-5 h-5"></i>
+            </div>
+          </div>
+          <p id="kpi-income-sub" class="text-[11px] text-sapin-700/80 mt-2.5 truncate">
+            Salaires, CAF, Pajemploi & rentrées datées
+          </p>
+        </div>
+
+        <!-- 2. SORTIES D'ARGENT PRÉVUES -->
+        <div class="bg-beige-50 rounded-2xl p-4 sm:p-5 border border-beige-300 flex flex-col justify-between">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="text-[11px] font-bold uppercase tracking-wider text-burgundy-600">2. Sorties d'argent prévues</p>
+              <h2 id="kpi-expenses" class="font-display font-extrabold text-2xl sm:text-[26px] text-burgundy-600 mt-1">0,00 €</h2>
+            </div>
+            <div class="w-9 h-9 rounded-xl bg-burgundy-100 text-burgundy-600 border border-burgundy-200 flex items-center justify-center shrink-0">
+              <i data-lucide="arrow-up-right" class="w-5 h-5"></i>
+            </div>
+          </div>
+          <p id="kpi-expenses-sub" class="text-[11px] text-burgundy-700/80 mt-2.5 truncate">
+            Charges fixes, variables & mensualités 4x
+          </p>
+        </div>
+
+        <!-- 3. RESTE À VIVRE -->
+        <div class="bg-sapin-600 text-beige-50 rounded-2xl p-4 sm:p-5 border border-sapin-700 shadow-sm flex flex-col justify-between">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="text-[11px] font-bold uppercase tracking-wider text-sapin-100">3. Reste à vivre</p>
+              <h2 id="kpi-reste-vivre" class="font-display font-extrabold text-2xl sm:text-[26px] text-beige-50 mt-1">0,00 €</h2>
+            </div>
+            <div class="w-9 h-9 rounded-xl bg-beige-50/15 text-beige-50 border border-beige-50/25 flex items-center justify-center shrink-0">
+              <i data-lucide="wallet" class="w-5 h-5"></i>
+            </div>
+          </div>
+          <p class="text-[11px] text-sapin-100 mt-2.5">
+            Rentrées − Sorties prévues (avant enveloppes)
+          </p>
+        </div>
+
+        <!-- 4. MONTANT FIN DE MOIS -->
+        <div id="kpi-endmonth-card" class="bg-beige-100 text-sapin-800 rounded-2xl p-4 sm:p-5 border border-beige-300 shadow-sm flex flex-col justify-between transition-colors">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-burgundy-700">4. Montant fin de mois</p>
+                <span id="kpi-endmonth-badge" class="w-2.5 h-2.5 rounded-full bg-sapin-600"></span>
+              </div>
+              <h2 id="kpi-available" class="font-display font-extrabold text-2xl sm:text-[26px] text-sapin-700 mt-1">0,00 €</h2>
+            </div>
+            <div class="w-9 h-9 rounded-xl bg-sapin-100 text-sapin-700 border border-sapin-200 flex items-center justify-center shrink-0">
+              <i data-lucide="flag" class="w-5 h-5"></i>
+            </div>
+          </div>
+          <div class="mt-2.5 flex items-center justify-between text-[11px] text-sapin-700/85">
+            <span id="kpi-endmonth-sub">Après enveloppes & épargne</span>
+            <button onclick="promptEditSavingsGoal()" class="underline hover:text-burgundy-600 font-bold ml-1 shrink-0">Épargne: <span id="kpi-savings-goal-label">300 €</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         ONGLET 1 : TABLEAU DE BORD & JAUGES VISUELLES
+         ===================================================================== -->
+    <section id="view-dashboard" class="space-y-6">
+      
+      <!-- Barre d'actions & Mode d'affichage -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-beige-50 p-4 rounded-2xl border border-beige-300">
+        <div class="flex items-center gap-3 flex-wrap">
+          <span class="text-xs font-bold uppercase tracking-wider text-burgundy-700">Mode de calcul :</span>
+          <div class="inline-flex rounded-xl bg-beige-100 p-1 border border-beige-300">
+            <button onclick="setBudgetMode('projected')" id="btn-mode-projected" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-burgundy-600 text-beige-50 shadow-2xs transition">
+              Prévisionnel début de mois
+            </button>
+            <button onclick="setBudgetMode('actual')" id="btn-mode-actual" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-sapin-700 hover:text-burgundy-600 transition">
+              Réel constaté (relevés)
+            </button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="switchTab('transactions')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-sapin-600 hover:bg-sapin-700 text-beige-50 transition shadow-xs">
+            <i data-lucide="file-up" class="w-3.5 h-3.5"></i> Importer un relevé CSV / PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- SECTION ENVELOPPES BUDGÉTAIRES & RÉPARTITION VISUELLE -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Colonne Gauche (7 cols) : Jauges Enveloppes + Répartition par Catégorie (SVG pur) -->
+        <div class="lg:col-span-7 space-y-6">
+          
+          <!-- Suivi des Enveloppes Mensuelles -->
+          <div class="card-soft rounded-2xl p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-display font-bold text-base text-burgundy-700 flex items-center gap-2">
+                  <i data-lucide="shopping-bag" class="w-4 h-4 text-sapin-600"></i>
+                  Jauges des enveloppes mensuelles (Courses, Essence...)
+                </h3>
+                <p class="text-xs text-sapin-700/80">Se déduit automatiquement dès que vous importez vos dépenses du mois</p>
+              </div>
+              <button onclick="openEnvelopeModal()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-sapin-50 text-sapin-700 border border-sapin-200 hover:bg-sapin-100 transition">
+                + Enveloppe
+              </button>
+            </div>
+            <div id="envelopes-list" class="space-y-4">
+              <!-- Généré dynamiquement -->
+            </div>
+          </div>
+
+          <!-- Répartition par Catégorie (Graphique SVG natif sans dépendance externe) -->
+          <div class="card-soft rounded-2xl p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-display font-bold text-base text-burgundy-700">Répartition des dépenses par catégorie</h3>
+                <p class="text-xs text-sapin-700/80">Vue consolidée sur le compte et le mois sélectionnés</p>
+              </div>
+            </div>
+            <div id="svg-category-chart-container" class="flex flex-col sm:flex-row items-center gap-6">
+              <!-- Généré dynamiquement en SVG pur -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Colonne Droite (5 cols) : Échéances 4x & Rentrées datées + Projection 6 mois (SVG pur) -->
+        <div class="lg:col-span-5 space-y-6">
+          
+          <!-- Échéances 4x & Rentrées spéciales de ce mois -->
+          <div class="card-soft rounded-2xl p-6">
+            <h3 class="font-display font-bold text-base text-burgundy-700 mb-3 flex items-center gap-2">
+              <i data-lucide="calendar-check" class="w-4 h-4 text-burgundy-600"></i>
+              Échéances 4x & Rentrées spéciales du mois
+            </h3>
+            <div id="dashboard-special-events" class="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+              <!-- Généré dynamiquement -->
+            </div>
+          </div>
+
+          <!-- Projection sur 6 mois (Barres SVG natives) -->
+          <div class="card-soft rounded-2xl p-6">
+            <div class="mb-4">
+              <h3 class="font-display font-bold text-base text-burgundy-700">Projection fin de mois sur 6 mois</h3>
+              <p class="text-xs text-sapin-700/80">Anticipez l'évolution de votre disponible après extinction des 4x</p>
+            </div>
+            <div id="svg-projection-chart-container" class="w-full">
+              <!-- Généré dynamiquement en SVG pur -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TABLEAU SYNTHÈSE DES POSTES DU MOIS -->
+      <div class="card-soft rounded-2xl p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="font-display font-bold text-base text-burgundy-700">Détail complet du budget du mois</h3>
+            <p class="text-xs text-sapin-700/80">Recettes, charges fixes, charges variables, mensualités 4x et dépenses importées</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="text" id="dashboard-search" oninput="renderDashboard()" placeholder="Rechercher un poste..." class="px-3 py-1.5 text-xs rounded-xl border border-beige-300 focus:outline-none focus:ring-2 focus:ring-sapin-500 bg-beige-100 text-sapin-800" />
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-beige-300 text-[11px] font-bold uppercase tracking-wider text-burgundy-700">
+                <th class="py-3 px-3">Libellé</th>
+                <th class="py-3 px-3">Catégorie</th>
+                <th class="py-3 px-3">Compte</th>
+                <th class="py-3 px-3">Nature</th>
+                <th class="py-3 px-3 text-right">Montant</th>
+              </tr>
+            </thead>
+            <tbody id="dashboard-detail-tbody" class="divide-y divide-beige-200 text-sm">
+              <!-- Généré dynamiquement -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- =====================================================================
+         ONGLET 2 : TRANSACTIONS & IMPORT INTELLIGENT (CSV / PDF + IA)
+         ===================================================================== -->
+    <section id="view-transactions" class="hidden space-y-6">
+      
+      <!-- Zone d'Import CSV & PDF -->
+      <div class="card-soft rounded-2xl p-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+          <div>
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sapin-50 text-sapin-700 border border-sapin-200 text-xs font-semibold mb-2">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Classification IA locale avec apprentissage automatique
+            </div>
+            <h2 class="font-display font-bold text-xl text-burgundy-700">Importer un relevé bancaire (CSV ou PDF)</h2>
+            <p class="text-sm text-sapin-700/85 mt-0.5">Lecture 100 % locale dans votre navigateur : vos données bancaires ne quittent jamais votre appareil.</p>
+          </div>
+          
+          <!-- Choix du compte cible pour l'import -->
+          <div class="bg-beige-100 p-3 rounded-xl border border-beige-300 shrink-0">
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-burgundy-700 mb-1">Compte concerné par le relevé :</label>
+            <select id="import-target-account" class="w-full px-3 py-2 bg-beige-50 border border-beige-300 rounded-lg text-sm font-bold text-sapin-800 focus:outline-none focus:ring-2 focus:ring-sapin-500">
+            </select>
+          </div>
+        </div>
+
+        <!-- Drag & Drop / Sélecteur de fichier CSV ou PDF -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <label for="statement-file-input" class="border-2 border-dashed border-sapin-200 hover:border-sapin-600 bg-sapin-50/50 hover:bg-sapin-50 rounded-2xl p-6 flex flex-col items-center justify-center text-center cursor-pointer transition group">
+            <div class="w-12 h-12 rounded-2xl bg-beige-50 text-sapin-700 border border-sapin-200 shadow-2xs flex items-center justify-center mb-3 group-hover:scale-105 transition">
+              <i data-lucide="file-up" class="w-6 h-6"></i>
+            </div>
+            <p class="font-bold text-sapin-800 text-sm">Cliquez pour choisir un fichier <span class="text-burgundy-600 underline">.CSV</span> ou <span class="text-burgundy-600 underline">.PDF</span></p>
+            <p class="text-xs text-sapin-700/80 mt-1">Compatible Crédit Agricole, BoursoBank, BNP, Société Générale, Banque Postale, Revolut...</p>
+            <input type="file" id="statement-file-input" accept=".csv,.txt,.pdf" class="hidden" onchange="handleStatementFileUpload(event)" />
+          </label>
+
+          <!-- Zone Copier-Coller de secours -->
+          <div class="bg-beige-100 border border-beige-300 rounded-2xl p-4 flex flex-col justify-between">
+            <div>
+              <label class="block text-xs font-bold text-burgundy-700 mb-1.5 flex items-center gap-1.5">
+                <i data-lucide="clipboard-paste" class="w-3.5 h-3.5 text-sapin-700"></i>
+                Ou collez directement les lignes copiées depuis votre banque / PDF :
+              </label>
+              <textarea id="raw-statement-text" rows="3" placeholder="Exemple :&#10;12/12/2026 CARREFOUR MARKET -84,50&#10;14/12/2026 TOTAL ENERGIES -52,00&#10;15/12/2026 VIREMENT CAF +251,34" class="w-full p-2.5 text-xs font-mono bg-beige-50 text-sapin-800 border border-beige-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sapin-500"></textarea>
+            </div>
+            <div class="flex justify-end mt-2">
+              <button onclick="parsePastedText()" class="px-4 py-2 rounded-xl bg-burgundy-600 hover:bg-burgundy-700 text-beige-50 text-xs font-semibold transition">
+                Analyser le texte collé
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ZONE DE PRÉVISUALISATION AVANT VALIDATION DE L'IMPORT -->
+        <div id="import-preview-box" class="hidden mt-6 pt-6 border-t border-beige-300">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 class="font-display font-bold text-base text-burgundy-700 flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-sapin-600"></span>
+                Aperçu des opérations détectées (<span id="import-preview-count">0</span>)
+              </h3>
+              <p class="text-xs text-sapin-700/80">Vérifiez les catégories proposées par l'IA. Toute modification sera mémorisée pour vos prochains relevés !</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="cancelImportPreview()" class="px-3 py-2 rounded-xl text-xs font-semibold text-burgundy-700 hover:bg-beige-200 border border-beige-300">Annuler</button>
+              <button onclick="confirmImportTransactions()" class="px-4 py-2 rounded-xl text-xs font-bold bg-sapin-600 hover:bg-sapin-700 text-beige-50 shadow-xs flex items-center gap-1.5">
+                <i data-lucide="check" class="w-4 h-4"></i> Valider et enregistrer ces opérations
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-80 border border-beige-300 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-beige-100 sticky top-0 text-burgundy-700 font-bold uppercase">
+                <tr>
+                  <th class="py-2.5 px-3"><input type="checkbox" checked onchange="toggleAllPreviewRows(this.checked)" /></th>
+                  <th class="py-2.5 px-3">Date</th>
+                  <th class="py-2.5 px-3">Libellé détecté</th>
+                  <th class="py-2.5 px-3">Catégorie IA (modifiable)</th>
+                  <th class="py-2.5 px-3 text-right">Montant</th>
+                </tr>
+              </thead>
+              <tbody id="import-preview-tbody" class="divide-y divide-beige-200 bg-beige-50">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- AJOUT MANUEL RAPIDE D'UNE TRANSACTION -->
+      <div class="card-soft rounded-2xl p-6">
+        <h3 class="font-display font-bold text-base text-burgundy-700 mb-4 flex items-center gap-2">
+          <i data-lucide="plus-circle" class="w-4 h-4 text-sapin-600"></i>
+          Saisir une dépense ou une recette ponctuelle
+        </h3>
+        <form onsubmit="addManualTransaction(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-sapin-800 mb-1">Date</label>
+            <input type="date" id="tx-date" required class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sapin-500" />
+          </div>
+          <div class="lg:col-span-2">
+            <label class="block text-xs font-semibold text-sapin-800 mb-1">Libellé</label>
+            <input type="text" id="tx-label" required placeholder="Ex: Courses Leclerc, Plein Essence..." class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sapin-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-sapin-800 mb-1">Montant (€)</label>
+            <input type="number" step="0.01" id="tx-amount" required placeholder="Ex: 65.40" class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sapin-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-sapin-800 mb-1">Type & Compte</label>
+            <div class="flex gap-1.5">
+              <select id="tx-type" class="w-1/2 px-2 py-2 text-xs font-semibold bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl">
+                <option value="expense">Dépense (-)</option>
+                <option value="income">Recette (+)</option>
+              </select>
+              <select id="tx-account" class="w-1/2 px-2 py-2 text-xs font-semibold bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl">
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-sapin-800 mb-1">Catégorie</label>
+            <div class="flex gap-1.5">
+              <select id="tx-category" class="w-full px-2.5 py-2 text-xs font-semibold bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl">
+              </select>
+              <button type="submit" class="px-3.5 py-2 bg-sapin-600 hover:bg-sapin-700 text-beige-50 rounded-xl font-bold text-sm shrink-0 transition" title="Ajouter">
+                +
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- HISTORIQUE DES TRANSACTIONS DU MOIS + RÈGLES APPRISES -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-8 card-soft rounded-2xl p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="font-display font-bold text-base text-burgundy-700">Opérations enregistrées ce mois-ci</h3>
+              <p class="text-xs text-sapin-700/80">Changez la catégorie d'une ligne pour apprendre automatiquement la règle à l'IA</p>
+            </div>
+            <select id="tx-filter-category" onchange="renderTransactionsList()" class="px-3 py-1.5 text-xs font-semibold bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl">
+              <option value="all">Toutes les catégories</option>
+            </select>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="border-b border-beige-300 text-[11px] font-bold uppercase text-burgundy-700">
+                  <th class="py-2.5 px-2">Date</th>
+                  <th class="py-2.5 px-2">Libellé</th>
+                  <th class="py-2.5 px-2">Compte</th>
+                  <th class="py-2.5 px-2">Catégorie (Apprentissage IA)</th>
+                  <th class="py-2.5 px-2 text-right">Montant</th>
+                  <th class="py-2.5 px-2 text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody id="transactions-tbody" class="divide-y divide-beige-200">
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Mémoire de l'IA (Règles apprises) -->
+        <div class="lg:col-span-4 card-soft rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-display font-bold text-base text-burgundy-700 flex items-center gap-2">
+              <i data-lucide="brain-circuit" class="w-4 h-4 text-sapin-600"></i>
+              Mémoire IA (<span id="rules-count">0</span> règles)
+            </h3>
+          </div>
+          <p class="text-xs text-sapin-700/80 mb-4">Mots-clés associés automatiquement à vos catégories lors des prochains imports.</p>
+          <div id="ai-rules-list" class="space-y-2 max-h-96 overflow-y-auto pr-1">
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- =====================================================================
+         ONGLET 3 : ACHATS EN 4X SANS FRAIS & RENTRÉES D'ARGENT DATÉES
+         ===================================================================== -->
+    <section id="view-installments" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- COLONNE GAUCHE : ACHATS EN 4X SANS FRAIS -->
+        <div class="space-y-6">
+          <div class="card-soft rounded-2xl p-6">
+            <div class="flex items-center gap-2.5 mb-4">
+              <div class="w-9 h-9 rounded-xl bg-burgundy-100 text-burgundy-600 border border-burgundy-200 flex items-center justify-center">
+                <i data-lucide="split" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h2 class="font-display font-bold text-lg text-burgundy-700">Nouvel achat en 4x sans frais</h2>
+                <p class="text-xs text-sapin-700/80">Répartit automatiquement les mensualités sur vos prochains mois</p>
+              </div>
+            </div>
+
+            <form onsubmit="addInstallmentPlan(event)" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-sapin-800 mb-1">Nom de l'achat</label>
+                  <input type="text" id="inst-label" required placeholder="Ex: Canapé, Billets train, Vêtements..." class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sapin-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-sapin-800 mb-1">Montant TOTAL (€)</label>
+                  <input type="number" step="0.01" min="1" id="inst-total" required oninput="updateInstallmentPreview()" placeholder="Ex: 400.00" class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sapin-500" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-sapin-800 mb-1">Nombre de fois</label>
+                  <select id="inst-count" onchange="updateInstallmentPreview()" class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl font-bold">
+                    <option value="2">2x sans frais</option>
+                    <option value="3">3x sans frais</option>
+                    <option value="4" selected>4x sans frais</option>
+                    <option value="6">6x sans frais</option>
+                    <option value="10">10x sans frais</option>
+                    <option value="12">12x sans frais</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-sapin-800 mb-1">Date 1er prélèvement</label>
+                  <input type="date" id="inst-start-date" required onchange="updateInstallmentPreview()" class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-sapin-800 mb-1">Compte débité</label>
+                  <select id="inst-account" class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl font-bold">
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-sapin-800 mb-1">Catégorie associée</label>
+                <select id="inst-category" class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl">
+                </select>
+              </div>
+
+              <div id="inst-preview-banner" class="p-3 rounded-xl bg-sapin-50 border border-sapin-200 text-xs text-sapin-800 font-medium">
+                Saisissez un montant pour voir le découpage mensuel automatique.
+              </div>
+
+              <button type="submit" id="btn-submit-installment" class="w-full py-4 px-5 rounded-2xl bg-burgundy-700 hover:bg-burgundy-800 text-white font-display font-extrabold text-base shadow-lg border border-burgundy-900/20 flex items-center justify-center gap-2.5 transition transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer">
+                <i data-lucide="plus-circle" class="w-5 h-5 shrink-0"></i>
+                <span>Ajouter un achat en 3x ou 4x sans frais</span>
+              </button>
+            </form>
+          </div>
+
+          <!-- Liste des échéanciers 4x en cours -->
+          <div class="card-soft rounded-2xl p-6">
+            <h3 class="font-display font-bold text-base text-burgundy-700 mb-4">Mes achats fractionnés (4x) en cours</h3>
+            <div id="installments-list" class="space-y-4">
+              <!-- Généré dynamiquement -->
+            </div>
+          </div>
+        </div>
+
+        <!-- COLONNE DROITE : RENTRÉES D'ARGENT PRÉVUES À DATE PRÉCISE -->
+        <div class="space-y-6">
+          <div class="card-soft rounded-2xl p-6">
+            <div class="flex items-center gap-2.5 mb-4">
+              <div class="w-9 h-9 rounded-xl bg-sapin-100 text-sapin-700 border border-sapin-200 flex items-center justify-center">
+                <i data-lucide="calendar-plus" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h2 class="font-display font-bold text-lg text-burgundy-700">Rentrée d'argent prévue à date précise</h2>
+                <p class="text-xs text-sapin-700/80">Prime, remboursement, vente... S'ajoute immédiatement au bandeau du mois prévu</p>
+              </div>
+            </div>
+
+            <form onsubmit="addPlannedIncome(event)" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-sapin-800 mb-1">Libellé de la rentrée</label>
+                  <input type="text" id="inc-label" required placeholder="Ex: Prime, Vente Vinted, Remb. Mutuelle..." class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sapin-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-sapin-800 mb-1">Montant attendu (€)</label>
+                  <input type="number" step="0.01" min="0.01" id="inc-amount" required placeholder="Ex: 350.00" class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sapin-500" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-sapin-800 mb-1">Date prévue</label>
+                  <input type="date" id="inc-date" required class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-sapin-800 mb-1">Compte crédité</label>
+                  <select id="inc-account" class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl font-bold">
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-sapin-800 mb-1">Statut actuel</label>
+                  <select id="inc-status" class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl font-bold">
+                    <option value="planned">Prévu (à venir)</option>
+                    <option value="received">Déjà reçu</option>
+                  </select>
+                </div>
+              </div>
+
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-sapin-600 hover:bg-sapin-700 text-beige-50 font-bold text-sm shadow-xs transition">
+                Ajouter cette rentrée au calendrier budgétaire
+              </button>
+            </form>
+          </div>
+
+          <!-- Liste des rentrées prévues / reçues -->
+          <div class="card-soft rounded-2xl p-6">
+            <h3 class="font-display font-bold text-base text-burgundy-700 mb-4">Calendrier des rentrées d'argent exceptionnelles</h3>
+            <div id="planned-incomes-list" class="space-y-3">
+              <!-- Généré dynamiquement -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- =====================================================================
+         ONGLET 4 : CHARGES FIXES & RECETTES RÉCURRENTES (SOCLE 2026)
+         ===================================================================== -->
+    <section id="view-recurring" class="hidden space-y-6">
+      <div class="bg-sapin-50 border border-sapin-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <i data-lucide="info" class="w-5 h-5 text-sapin-700 shrink-0 mt-0.5"></i>
+          <div class="text-xs text-sapin-800 leading-relaxed">
+            <strong>Socle mensuel automatique 2026 :</strong> Toutes les recettes et charges fixes/variables ci-dessous sont automatiquement prises en compte chaque mois dans le calcul de votre bandeau principal. Vous pouvez les modifier en direct, les décocher temporairement ou en ajouter de nouvelles.
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Recettes Récurrentes (Salaires, CAF, Pajemploi) -->
+        <div class="lg:col-span-5 card-soft rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="font-display font-bold text-lg text-burgundy-700">Recettes récurrentes</h3>
+              <p class="text-xs text-sapin-700/80">Salaires, CAF, Pajemploi...</p>
+            </div>
+            <span id="total-recurring-income-badge" class="px-3 py-1 rounded-full bg-sapin-100 text-sapin-800 border border-sapin-200 font-bold text-xs">0,00 €</span>
+          </div>
+
+          <!-- Formulaire ajout recette récurrente -->
+          <form onsubmit="addRecurringItem(event, 'income')" class="grid grid-cols-1 sm:grid-cols-12 gap-2 mb-5 pb-5 border-b border-beige-300">
+            <input type="text" id="rec-inc-label" required placeholder="Libellé (ex: Salaire)" class="sm:col-span-5 px-3 py-2 text-xs bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+            <input type="number" step="0.01" id="rec-inc-amount" required placeholder="Montant €" class="sm:col-span-3 px-3 py-2 text-xs bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+            <select id="rec-inc-account" class="sm:col-span-3 px-2 py-2 text-xs bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl font-medium"></select>
+            <button type="submit" class="sm:col-span-1 py-2 bg-sapin-600 hover:bg-sapin-700 text-beige-50 rounded-xl font-bold text-xs">+</button>
+          </form>
+
+          <div id="recurring-income-list" class="space-y-2.5">
+          </div>
+        </div>
+
+        <!-- Charges Fixes & Prélèvements Automatiques -->
+        <div class="lg:col-span-7 card-soft rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="font-display font-bold text-lg text-burgundy-700">Prélèvements & Charges mensuelles</h3>
+              <p class="text-xs text-sapin-700/80">Prêts, nounou, cantine, assurances, abonnements...</p>
+            </div>
+            <span id="total-recurring-expense-badge" class="px-3 py-1 rounded-full bg-burgundy-100 text-burgundy-700 border border-burgundy-200 font-bold text-xs">0,00 €</span>
+          </div>
+
+          <!-- Formulaire ajout charge fixe -->
+          <form onsubmit="addRecurringItem(event, 'expense')" class="grid grid-cols-1 sm:grid-cols-12 gap-2 mb-5 pb-5 border-b border-beige-300">
+            <input type="text" id="rec-exp-label" required placeholder="Libellé (ex: Mutuelle)" class="sm:col-span-4 px-3 py-2 text-xs bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+            <input type="number" step="0.01" id="rec-exp-amount" required placeholder="Montant €" class="sm:col-span-2 px-3 py-2 text-xs bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+            <select id="rec-exp-category" class="sm:col-span-3 px-2 py-2 text-xs bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl font-medium"></select>
+            <select id="rec-exp-account" class="sm:col-span-2 px-2 py-2 text-xs bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl font-medium"></select>
+            <button type="submit" class="sm:col-span-1 py-2 bg-burgundy-600 hover:bg-burgundy-700 text-beige-50 rounded-xl font-bold text-xs">+</button>
+          </form>
+
+          <div id="recurring-expense-list" class="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- =====================================================================
+         ONGLET 5 : ÉPARGNE, ENVELOPPES & CATÉGORIES PERSONNALISABLES
+         ===================================================================== -->
+    <section id="view-savings" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- MODULE ÉPARGNE & TIRELIRES (6 cols) -->
+        <div class="lg:col-span-6 space-y-6">
+          <div class="card-soft rounded-2xl p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h2 class="font-display font-bold text-lg text-burgundy-700 flex items-center gap-2">
+                  <i data-lucide="piggy-bank" class="w-5 h-5 text-sapin-600"></i>
+                  Mes Tirelires & Projets d'Épargne
+                </h2>
+                <p class="text-xs text-sapin-700/80">Mettez de l'argent de côté facilement et suivez vos cagnottes</p>
+              </div>
+              <div class="text-right">
+                <span class="text-[11px] font-bold uppercase text-burgundy-700 block">Total épargné</span>
+                <span id="total-saved-display" class="font-display font-extrabold text-xl text-sapin-700">0,00 €</span>
+              </div>
+            </div>
+
+            <!-- Objectif d'épargne mensuel déduit du montant fin de mois -->
+            <div class="bg-sapin-50 border border-sapin-200 rounded-xl p-4 mb-5 flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs font-bold text-sapin-800">Objectif d'épargne mensuel (réservé dans le bandeau)</p>
+                <p class="text-[11px] text-sapin-700">Ce montant est automatiquement mis de côté dans le calcul du « Montant fin de mois ».</p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <input type="number" step="10" id="monthly-savings-goal-input" onchange="updateMonthlySavingsGoal(this.value)" class="w-24 px-3 py-1.5 text-sm font-bold text-right bg-beige-50 text-sapin-800 border border-sapin-200 rounded-xl" />
+                <span class="text-sm font-bold text-sapin-800">€</span>
+              </div>
+            </div>
+
+            <!-- Créer une nouvelle tirelire -->
+            <form onsubmit="addSavingsPot(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2 mb-5">
+              <input type="text" id="pot-name" required placeholder="Nom du projet (ex: Vacances, Travaux)" class="sm:col-span-5 px-3 py-2 text-xs bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+              <input type="number" step="10" id="pot-target" required placeholder="Objectif (€)" class="sm:col-span-3 px-3 py-2 text-xs bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+              <input type="number" step="10" id="pot-initial" placeholder="Déjà de côté (€)" class="sm:col-span-3 px-3 py-2 text-xs bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+              <button type="submit" class="sm:col-span-1 py-2 bg-sapin-600 hover:bg-sapin-700 text-beige-50 rounded-xl font-bold text-xs">+</button>
+            </form>
+
+            <div id="savings-pots-list" class="space-y-3">
+            </div>
+          </div>
+        </div>
+
+        <!-- GESTION DES CATÉGORIES & COMPTES (6 cols) -->
+        <div class="lg:col-span-6 space-y-6">
+          
+          <!-- Gestion des Catégories -->
+          <div class="card-soft rounded-2xl p-6">
+            <h2 class="font-display font-bold text-lg text-burgundy-700 mb-1">Personnaliser mes catégories</h2>
+            <p class="text-xs text-sapin-700/80 mb-4">Ajoutez ou supprimez des catégories et choisissez leurs couleurs</p>
+
+            <form onsubmit="addCategory(event)" class="flex gap-2 mb-4">
+              <input type="color" id="cat-color" value="#1B4332" class="w-10 h-9 rounded-xl border border-beige-300 cursor-pointer p-0.5 bg-beige-50" />
+              <input type="text" id="cat-name" required placeholder="Nouvelle catégorie (ex: Animaux, Cadeaux...)" class="flex-1 px-3 py-2 text-xs bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+              <button type="submit" class="px-4 py-2 bg-burgundy-600 hover:bg-burgundy-700 text-beige-50 rounded-xl text-xs font-semibold">Ajouter</button>
+            </form>
+
+            <div id="categories-manager-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+            </div>
+          </div>
+
+          <!-- Gestion des Comptes Bancaires -->
+          <div class="card-soft rounded-2xl p-6">
+            <h2 class="font-display font-bold text-lg text-burgundy-700 mb-1">Mes comptes bancaires</h2>
+            <p class="text-xs text-sapin-700/80 mb-4">Gérez vos comptes pour filtrer vos relevés et budgets</p>
+
+            <form onsubmit="addBankAccount(event)" class="flex gap-2 mb-4">
+              <input type="text" id="acc-name" required placeholder="Nom du compte (ex: Livret A, Compte Pro...)" class="flex-1 px-3 py-2 text-xs bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+              <button type="submit" class="px-4 py-2 bg-burgundy-600 hover:bg-burgundy-700 text-beige-50 rounded-xl text-xs font-semibold">Ajouter</button>
+            </form>
+
+            <div id="accounts-manager-list" class="space-y-2">
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODALE AJOUT ENVELOPPE -->
+  <div id="envelope-modal" class="fixed inset-0 bg-sapin-800/45 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-beige-50 rounded-2xl max-w-md w-full p-6 shadow-xl border border-beige-300">
+      <h3 class="font-display font-bold text-lg text-burgundy-700 mb-1">Nouvelle enveloppe mensuelle</h3>
+      <p class="text-xs text-sapin-700/80 mb-4">Définissez un plafond mensuel qui se déduira automatiquement selon vos dépenses.</p>
+      <form onsubmit="saveNewEnvelope(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-sapin-800 mb-1">Nom de l'enveloppe</label>
+          <input type="text" id="env-name" required placeholder="Ex: Courses, Essence, Loisirs..." class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-sapin-800 mb-1">Budget mensuel alloué (€)</label>
+          <input type="number" step="1" id="env-budget" required placeholder="Ex: 600" class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-sapin-800 mb-1">Catégorie suivie automatiquement</label>
+          <select id="env-category" class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-sapin-800 mb-1">Compte associé</label>
+          <select id="env-account" class="w-full px-3 py-2 text-sm bg-beige-100 text-sapin-800 border border-beige-300 rounded-xl"></select>
+        </div>
+        <div class="flex justify-end gap-2 pt-3">
+          <button type="button" onclick="closeEnvelopeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-burgundy-700 hover:bg-beige-200 border border-beige-300">Annuler</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-sapin-600 text-beige-50 hover:bg-sapin-700">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // Configuration PDF.js worker
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // =========================================================================
+    // 1. DONNÉES DE RÉFÉRENCE 2026 (SOCLE INITIAL DEPUIS 2026.xlsx)
+    // =========================================================================
+    const STORAGE_KEY = 'melobudget_ia_data_v2';
+
+    function getDefaultData() {
+      const now = new Date();
+      const currentYear = now.getFullYear();
+      const currentMonthStr = `${currentYear}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+      return {
+        accounts: [
+          { id: 'acc_commun', name: 'Compte commun' },
+          { id: 'acc_melo', name: 'Compte Melo' },
+          { id: 'acc_badem', name: 'Compte Badem' }
+        ],
+        categories: [
+          { id: 'cat_logement', name: 'Logement & Énergie', color: '#1B4332' },
+          { id: 'cat_credits', name: 'Crédits & Trésorerie', color: '#5E1924' },
+          { id: 'cat_enfants', name: 'Enfants & Garde', color: '#7A2230' },
+          { id: 'cat_auto', name: 'Auto & Mobilité', color: '#2D5A47' },
+          { id: 'cat_courses', name: 'Alimentation & Courses', color: '#133124' },
+          { id: 'cat_abos', name: 'Abonnements & Sport', color: '#8C3240' },
+          { id: 'cat_4x', name: 'Achats 4x sans frais', color: '#471119' },
+          { id: 'cat_epargne', name: 'Épargne & Projets', color: '#3A6B56' },
+          { id: 'cat_shopping', name: 'Shopping & Maison', color: '#9E3E4D' },
+          { id: 'cat_sante', name: 'Santé & Bien-être', color: '#234E3C' },
+          { id: 'cat_loisirs', name: 'Loisirs & Sorties', color: '#691D29' },
+          { id: 'cat_revenus', name: 'Revenus & Aides', color: '#1B4332' },
+          { id: 'cat_autres', name: 'Autres', color: '#7A6855' }
+        ],
+        recurringIncomes: [
+          { id: 'ri_1', label: 'Salaire Melo', amount: 2000.00, accountId: 'acc_commun', active: true },
+          { id: 'ri_2', label: 'Salaire Badem', amount: 2000.00, accountId: 'acc_commun', active: true },
+          { id: 'ri_3', label: 'Pajemploi', amount: 350.00, accountId: 'acc_commun', active: true },
+          { id: 'ri_4', label: 'CAF', amount: 251.34, accountId: 'acc_commun', active: true }
+        ],
+        recurringExpenses: [
+          { id: 're_1', label: 'Nounou', amount: 600.00, categoryId: 'cat_enfants', accountId: 'acc_commun', active: true },
+          { id: 're_2', label: 'Prêt immo', amount: 710.48, categoryId: 'cat_logement', accountId: 'acc_commun', active: true },
+          { id: 're_3', label: 'Prêt immo assurance', amount: 20.52, categoryId: 'cat_logement', accountId: 'acc_commun', active: true },
+          { id: 're_4', label: 'Prêt conso besoin trésorerie', amount: 177.67, categoryId: 'cat_credits', accountId: 'acc_commun', active: true },
+          { id: 're_5', label: 'Prêt crédit renouvelable cuisine', amount: 204.00, categoryId: 'cat_credits', accountId: 'acc_commun', active: true },
+          { id: 're_6', label: 'Assurances voiture', amount: 78.24, categoryId: 'cat_auto', accountId: 'acc_commun', active: true },
+          { id: 're_7', label: 'Assurance maison', amount: 42.88, categoryId: 'cat_logement', accountId: 'acc_commun', active: true },
+          { id: 're_8', label: 'Prêt voiture + travaux', amount: 649.28, categoryId: 'cat_credits', accountId: 'acc_commun', active: true },
+          { id: 're_9', label: 'Prêt action logement', amount: 153.53, categoryId: 'cat_logement', accountId: 'acc_commun', active: true },
+          { id: 're_10', label: 'Engie', amount: 169.00, categoryId: 'cat_logement', accountId: 'acc_commun', active: true },
+          { id: 're_11', label: 'Mobile SFR', amount: 8.99, categoryId: 'cat_abos', accountId: 'acc_commun', active: true },
+          { id: 're_12', label: 'Fitness Park', amount: 34.95, categoryId: 'cat_abos', accountId: 'acc_commun', active: true },
+          { id: 're_13', label: 'Impôts locaux', amount: 100.00, categoryId: 'cat_logement', accountId: 'acc_commun', active: true },
+          { id: 're_14', label: 'Cantine Péri', amount: 40.00, categoryId: 'cat_enfants', accountId: 'acc_commun', active: true },
+          { id: 're_15', label: 'Cantine École', amount: 88.20, categoryId: 'cat_enfants', accountId: 'acc_commun', active: true },
+          { id: 're_16', label: 'Périscolaire', amount: 80.00, categoryId: 'cat_enfants', accountId: 'acc_commun', active: true },
+          { id: 're_17', label: 'Lafitte participation', amount: 26.84, categoryId: 'cat_enfants', accountId: 'acc_commun', active: true },
+          { id: 're_18', label: 'BasicFit', amount: 24.99, categoryId: 'cat_abos', accountId: 'acc_melo', active: true },
+          { id: 're_19', label: 'Télépéage', amount: 45.00, categoryId: 'cat_auto', accountId: 'acc_badem', active: true }
+        ],
+        envelopes: [
+          { id: 'env_courses', name: 'Courses alimentaires', budget: 600.00, categoryId: 'cat_courses', accountId: 'acc_commun' },
+          { id: 'env_essence', name: 'Essence & Carburant', budget: 180.00, categoryId: 'cat_auto', accountId: 'acc_commun' }
+        ],
+        monthlySavingsGoal: 300.00,
+        savingsPots: [
+          { id: 'pot_1', name: 'Épargne de précaution', target: 5000, current: 1200 },
+          { id: 'pot_2', name: 'Travaux & Maison', target: 3000, current: 450 }
+        ],
+        installmentPlans: [
+          {
+            id: 'inst_demo_1',
+            label: 'Équipement maison (Exemple 4x)',
+            totalAmount: 240.00,
+            count: 4,
+            startDate: `${currentMonthStr}-05`,
+            accountId: 'acc_commun',
+            categoryId: 'cat_4x'
+          }
+        ],
+        plannedIncomes: [],
+        transactions: [],
+        aiRules: [
+          { keyword: 'CARREFOUR', categoryId: 'cat_courses' },
+          { keyword: 'LECLERC', categoryId: 'cat_courses' },
+          { keyword: 'LIDL', categoryId: 'cat_courses' },
+          { keyword: 'AUCHAN', categoryId: 'cat_courses' },
+          { keyword: 'INTERMARCHE', categoryId: 'cat_courses' },
+          { keyword: 'SUPER U', categoryId: 'cat_courses' },
+          { keyword: 'GRAND FRAIS', categoryId: 'cat_courses' },
+          { keyword: 'BOULANGERIE', categoryId: 'cat_courses' },
+          { keyword: 'TOTAL', categoryId: 'cat_auto' },
+          { keyword: 'ESSO', categoryId: 'cat_auto' },
+          { keyword: 'SHELL', categoryId: 'cat_auto' },
+          { keyword: 'CARBURANT', categoryId: 'cat_auto' },
+          { keyword: 'STATION', categoryId: 'cat_auto' },
+          { keyword: 'PEAGE', categoryId: 'cat_auto' },
+          { keyword: 'ENGIE', categoryId: 'cat_logement' },
+          { keyword: 'EDF', categoryId: 'cat_logement' },
+          { keyword: 'ALMA', categoryId: 'cat_4x' },
+          { keyword: 'KLARNA', categoryId: 'cat_4x' },
+          { keyword: 'ONEY', categoryId: 'cat_4x' },
+          { keyword: 'PAYPAL 4X', categoryId: 'cat_4x' },
+          { keyword: 'BASICFIT', categoryId: 'cat_abos' },
+          { keyword: 'FITNESS PARK', categoryId: 'cat_abos' },
+          { keyword: 'SFR', categoryId: 'cat_abos' },
+          { keyword: 'PHARMACIE', categoryId: 'cat_sante' },
+          { keyword: 'DOCTOLIB', categoryId: 'cat_sante' },
+          { keyword: 'ACTION', categoryId: 'cat_shopping' },
+          { keyword: 'GIFI', categoryId: 'cat_shopping' },
+          { keyword: 'IKEA', categoryId: 'cat_shopping' },
+          { keyword: 'LEROY MERLIN', categoryId: 'cat_shopping' },
+          { keyword: 'CAF', categoryId: 'cat_revenus' },
+          { keyword: 'PAJEMPLOI', categoryId: 'cat_revenus' },
+          { keyword: 'SALAIRE', categoryId: 'cat_revenus' }
+        ]
+      };
+    }
+
+    // État global
+    let appData = loadData();
+    let selectedDate = new Date();
+    selectedDate.setDate(1);
+    let selectedAccount = 'all';
+    let budgetMode = 'projected';
+    let pendingImportRows = [];
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {
+        console.error('Erreur lecture localStorage:', e);
+      }
+      const def = getDefaultData();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(def));
+      return def;
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      } catch (e) {
+        showToast('Erreur de sauvegarde locale', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 2. UTILITAIRES DE FORMATAGE & DATES
+    // =========================================================================
+    function formatCurrency(val) {
+      const num = Number(val) || 0;
+      return num.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    }
+
+    function getMonthKey(dateObj) {
+      return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function getMonthLabel(dateObj) {
+      return dateObj.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    }
+
+    function addMonths(dateStr, monthsToAdd) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, (m - 1) + monthsToAdd, d || 1);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+
+    function getCategoryById(id) {
+      return appData.categories.find(c => c.id === id) || { id: 'cat_autres', name: 'Autres', color: '#6E6659' };
+    }
+
+    function getAccountById(id) {
+      return appData.accounts.find(a => a.id === id) || { id: 'acc_commun', name: 'Compte commun' };
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-terracotta-600 text-white'
+        : type === 'info'
+          ? 'bg-walnut-800 text-cream'
+          : 'bg-olive-700 text-white';
+      toast.className = `${colors} px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 pointer-events-auto transition-all duration-300`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function customConfirm(title, message, onConfirm) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const okBtn = document.getElementById('confirm-ok');
+      const cancelBtn = document.getElementById('confirm-cancel');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+
+      okBtn.onclick = () => { cleanup(); onConfirm(); };
+      cancelBtn.onclick = cleanup;
+    }
+
+    // =========================================================================
+    // 3. NAVIGATION & FILTRES
+    // =========================================================================
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        if (btn.dataset.tab === tabName) {
+          btn.classList.remove('tab-inactive');
+          btn.classList.add('tab-active');
+        } else {
+          btn.classList.remove('tab-active');
+          btn.classList.add('tab-inactive');
+        }
+      });
+
+      ['dashboard', 'transactions', 'installments', 'recurring', 'savings'].forEach(id => {
+        const el = document.getElementById(`view-${id}`);
+        if (id === tabName) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+      });
+
+      refreshAllViews();
+    }
+
+    function changeMonth(delta) {
+      selectedDate.setMonth(selectedDate.getMonth() + delta);
+      document.getElementById('current-month-label').textContent = getMonthLabel(selectedDate);
+      refreshAllViews();
+    }
+
+    function setAccountFilter(accountId) {
+      selectedAccount = accountId;
+      refreshAllViews();
+    }
+
+    function setBudgetMode(mode) {
+      budgetMode = mode;
+      const btnProj = document.getElementById('btn-mode-projected');
+      const btnAct = document.getElementById('btn-mode-actual');
+      if (mode === 'projected') {
+        btnProj.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-walnut-800 text-cream shadow-2xs transition';
+        btnAct.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-walnut-800 hover:text-matte-900 transition';
+      } else {
+        btnAct.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-walnut-800 text-cream shadow-2xs transition';
+        btnProj.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-walnut-800 hover:text-matte-900 transition';
+      }
+      refreshAllViews();
+    }
+
+    function populateSelects() {
+      const globalAcc = document.getElementById('global-account-filter');
+      const currentGlobal = selectedAccount;
+      globalAcc.innerHTML = `<option value="all">Tous les comptes</option>` +
+        appData.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+      globalAcc.value = currentGlobal;
+
+      const accountSelectIds = [
+        'import-target-account', 'tx-account', 'inst-account',
+        'inc-account', 'rec-inc-account', 'rec-exp-account', 'env-account'
+      ];
+      accountSelectIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = appData.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+        if (prev && appData.accounts.some(a => a.id === prev)) el.value = prev;
+      });
+
+      const catSelectIds = [
+        'tx-category', 'inst-category', 'rec-exp-category', 'env-category'
+      ];
+      catSelectIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = appData.categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        if (prev && appData.categories.some(c => c.id === prev)) el.value = prev;
+      });
+
+      const txFilterCat = document.getElementById('tx-filter-category');
+      if (txFilterCat) {
+        const prev = txFilterCat.value;
+        txFilterCat.innerHTML = `<option value="all">Toutes les catégories</option>` +
+          appData.categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        if (prev) txFilterCat.value = prev;
+      }
+    }
+
+    // =========================================================================
+    // 4. MOTEUR DE CALCUL DU BUDGET MENSUEL & BANDEAU PRINCIPAL
+    // =========================================================================
+    function computeMonthBudget(monthKey, accountFilter) {
+      const matchAccount = (accId) => accountFilter === 'all' || accId === accountFilter;
+
+      // 1. Recettes récurrentes actives
+      const recIncomes = appData.recurringIncomes
+        .filter(i => i.active && matchAccount(i.accountId))
+        .map(i => ({
+          id: i.id,
+          label: i.label,
+          amount: i.amount,
+          type: 'income',
+          source: 'Récurrent',
+          categoryId: 'cat_revenus',
+          accountId: i.accountId
+        }));
+
+      // 2. Rentrées d'argent prévues à date précise sur ce mois
+      const datedIncomes = appData.plannedIncomes
+        .filter(p => p.date.startsWith(monthKey) && matchAccount(p.accountId))
+        .filter(p => budgetMode === 'projected' || p.status === 'received')
+        .map(p => ({
+          id: p.id,
+          label: `${p.label} (${new Date(p.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })})`,
+          amount: p.amount,
+          type: 'income',
+          source: p.status === 'received' ? 'Rentrée reçue' : 'Rentrée prévue',
+          categoryId: 'cat_revenus',
+          accountId: p.accountId,
+          status: p.status
+        }));
+
+      // 3. Recettes ponctuelles importées / saisies
+      const txIncomes = appData.transactions
+        .filter(t => t.date.startsWith(monthKey) && t.type === 'income' && matchAccount(t.accountId))
+        .map(t => ({
+          id: t.id,
+          label: t.label,
+          amount: t.amount,
+          type: 'income',
+          source: 'Relevé / Saisie',
+          categoryId: t.categoryId || 'cat_revenus',
+          accountId: t.accountId
+        }));
+
+      // 4. Charges fixes & variables récurrentes actives
+      const recExpenses = appData.recurringExpenses
+        .filter(e => e.active && matchAccount(e.accountId))
+        .map(e => ({
+          id: e.id,
+          label: e.label,
+          amount: e.amount,
+          type: 'expense',
+          source: 'Prélèvement / Fixe',
+          categoryId: e.categoryId,
+          accountId: e.accountId
+        }));
+
+      // 5. Mensualités des achats en 4x sans frais tombant ce mois-ci
+      const installmentDues = [];
+      appData.installmentPlans.forEach(plan => {
+        if (!matchAccount(plan.accountId)) return;
+        const monthlyPart = Number((plan.totalAmount / plan.count).toFixed(2));
+        for (let idx = 0; idx < plan.count; idx++) {
+          const dueDate = addMonths(plan.startDate, idx);
+          if (dueDate.startsWith(monthKey)) {
+            installmentDues.push({
+              id: `${plan.id}_${idx}`,
+              planId: plan.id,
+              label: `${plan.label} (${idx + 1}/${plan.count})`,
+              amount: monthlyPart,
+              type: 'expense',
+              source: `Échéance ${idx + 1}/${plan.count}`,
+              categoryId: plan.categoryId || 'cat_4x',
+              accountId: plan.accountId,
+              dueDate
+            });
+          }
+        }
+      });
+
+      // 6. Dépenses réelles importées / saisies
+      const txExpenses = appData.transactions
+        .filter(t => t.date.startsWith(monthKey) && t.type === 'expense' && matchAccount(t.accountId))
+        .map(t => ({
+          id: t.id,
+          label: t.label,
+          amount: t.amount,
+          type: 'expense',
+          source: 'Relevé / Saisie',
+          categoryId: t.categoryId,
+          accountId: t.accountId
+        }));
+
+      // Calcul des enveloppes mensuelles (Courses, Essence...)
+      const envelopesStatus = appData.envelopes
+        .filter(env => matchAccount(env.accountId))
+        .map(env => {
+          const spent = txExpenses
+            .filter(tx => tx.categoryId === env.categoryId)
+            .reduce((sum, tx) => sum + tx.amount, 0);
+          return {
+            ...env,
+            spent,
+            remaining: Math.max(0, env.budget - spent),
+            overspent: Math.max(0, spent - env.budget)
+          };
+        });
+
+      const envelopeCatIds = new Set(envelopesStatus.map(e => e.categoryId));
+      const extraTxExpenses = txExpenses.filter(tx => !envelopeCatIds.has(tx.categoryId));
+
+      let totalIncome = 0;
+      let totalChargesAndInstallments = 0;
+      let allItems = [];
+
+      if (budgetMode === 'projected') {
+        totalIncome = [...recIncomes, ...datedIncomes, ...txIncomes].reduce((s, x) => s + x.amount, 0);
+        totalChargesAndInstallments = [...recExpenses, ...installmentDues, ...extraTxExpenses].reduce((s, x) => s + x.amount, 0);
+        allItems = [...recIncomes, ...datedIncomes, ...txIncomes, ...recExpenses, ...installmentDues, ...txExpenses];
+      } else {
+        const realIncomes = txIncomes.length > 0 ? [...txIncomes, ...datedIncomes] : [...recIncomes, ...datedIncomes];
+        totalIncome = realIncomes.reduce((s, x) => s + x.amount, 0);
+        totalChargesAndInstallments = [...recExpenses, ...installmentDues, ...txExpenses].reduce((s, x) => s + x.amount, 0);
+        allItems = [...realIncomes, ...recExpenses, ...installmentDues, ...txExpenses];
+      }
+
+      const resteAVivre = totalIncome - totalChargesAndInstallments;
+
+      const envelopesReserved = budgetMode === 'projected'
+        ? envelopesStatus.reduce((s, e) => s + Math.max(e.budget, e.spent), 0)
+        : 0;
+
+      const savingsReserved = (accountFilter === 'all' || accountFilter === 'acc_commun')
+        ? (Number(appData.monthlySavingsGoal) || 0)
+        : 0;
+
+      const endOfMonthAmount = resteAVivre - envelopesReserved - savingsReserved;
+
+      return {
+        totalIncome,
+        totalChargesAndInstallments,
+        resteAVivre,
+        envelopesReserved,
+        savingsReserved,
+        endOfMonthAmount,
+        envelopesStatus,
+        installmentDues,
+        datedIncomes,
+        allItems
+      };
+    }
+
+    function updateTopKPIBanner(data) {
+      const monthLabel = getMonthLabel(selectedDate);
+      const accLabel = selectedAccount === 'all' ? 'Tous les comptes' : getAccountById(selectedAccount).name;
+      document.getElementById('banner-context-label').textContent = `${accLabel} — ${monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1)}`;
+
+      // 1. Rentrées d'argent
+      document.getElementById('kpi-income').textContent = formatCurrency(data.totalIncome);
+      const datedSum = data.datedIncomes.reduce((s, x) => s + x.amount, 0);
+      document.getElementById('kpi-income-sub').textContent = datedSum > 0
+        ? `Dont +${formatCurrency(datedSum)} de rentrées datées`
+        : 'Salaires, CAF, Pajemploi & rentrées datées';
+
+      // 2. Sorties d'argent prévues
+      document.getElementById('kpi-expenses').textContent = formatCurrency(data.totalChargesAndInstallments);
+      const instSum = data.installmentDues.reduce((s, x) => s + x.amount, 0);
+      document.getElementById('kpi-expenses-sub').textContent = instSum > 0
+        ? `Dont ${formatCurrency(instSum)} de mensualités 4x actives`
+        : 'Charges fixes, variables & mensualités 4x';
+
+      // 3. Reste à vivre
+      const ravEl = document.getElementById('kpi-reste-vivre');
+      ravEl.textContent = formatCurrency(data.resteAVivre);
+
+      // 4. Montant fin de mois + indicateur visuel vert/orange/rouge
+      const endEl = document.getElementById('kpi-available');
+      const badgeEl = document.getElementById('kpi-endmonth-badge');
+      endEl.textContent = formatCurrency(data.endOfMonthAmount);
+
+      if (data.endOfMonthAmount >= 200) {
+        endEl.className = 'font-display font-extrabold text-2xl sm:text-[26px] text-emerald-400 mt-1';
+        badgeEl.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+      } else if (data.endOfMonthAmount >= 0) {
+        endEl.className = 'font-display font-extrabold text-2xl sm:text-[26px] text-amber-300 mt-1';
+        badgeEl.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+      } else {
+        endEl.className = 'font-display font-extrabold text-2xl sm:text-[26px] text-rose-400 mt-1';
+        badgeEl.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse';
+      }
+
+      document.getElementById('kpi-savings-goal-label').textContent = formatCurrency(data.savingsReserved);
+    }
+
+    // =========================================================================
+    // 5. RENDU DU TABLEAU DE BORD & GRAPHIQUES SVG NATIFS
+    // =========================================================================
+    function renderDashboard() {
+      const monthKey = getMonthKey(selectedDate);
+      const data = computeMonthBudget(monthKey, selectedAccount);
+
+      updateTopKPIBanner(data);
+
+      // Enveloppes
+      const envContainer = document.getElementById('envelopes-list');
+      if (data.envelopesStatus.length === 0) {
+        envContainer.innerHTML = `<p class="text-xs text-walnut-700/70 italic">Aucune enveloppe configurée sur ce compte.</p>`;
+      } else {
+        envContainer.innerHTML = data.envelopesStatus.map(env => {
+          const pct = Math.min(100, Math.round((env.spent / env.budget) * 100));
+          const isOver = env.spent > env.budget;
+          const barColor = isOver ? 'bg-terracotta-500' : pct > 80 ? 'bg-amberwarm-500' : 'bg-olive-600';
+          return `
+            <div class="p-3.5 rounded-xl bg-cream border border-[#E5DEC9]">
+              <div class="flex items-center justify-between text-sm mb-1.5">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-matte-900">${env.name}</span>
+                  <span class="text-[11px] px-2 py-0.5 rounded-full bg-white border border-[#DDD3BE] text-walnut-700">${getAccountById(env.accountId).name}</span>
+                </div>
+                <div class="text-right">
+                  <span class="font-bold ${isOver ? 'text-terracotta-600' : 'text-matte-900'}">${formatCurrency(env.spent)}</span>
+                  <span class="text-xs text-walnut-700/70"> / ${formatCurrency(env.budget)}</span>
+                </div>
+              </div>
+              <div class="w-full h-2.5 bg-sand rounded-full overflow-hidden">
+                <div class="${barColor} h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+              </div>
+              <div class="flex justify-between items-center mt-1.5 text-[11px]">
+                <span class="text-walnut-700/80">${pct}% consommé</span>
+                <span class="font-bold ${isOver ? 'text-terracotta-600' : 'text-olive-700'}">
+                  ${isOver ? `Dépassement : +${formatCurrency(env.overspent)}` : `Reste disponible : ${formatCurrency(env.remaining)}`}
+                </span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Échéances 4x & Rentrées spéciales de ce mois
+      const eventsContainer = document.getElementById('dashboard-special-events');
+      const eventsHTML = [];
+
+      data.datedIncomes.forEach(inc => {
+        eventsHTML.push(`
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-olive-50 border border-olive-200 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-olive-600"></span>
+              <div>
+                <p class="font-bold text-matte-900">${inc.label}</p>
+                <p class="text-[11px] text-olive-800">${inc.source} • ${getAccountById(inc.accountId).name}</p>
+              </div>
+            </div>
+            <span class="font-bold text-olive-700">+${formatCurrency(inc.amount)}</span>
+          </div>
+        `);
+      });
+
+      data.installmentDues.forEach(inst => {
+        eventsHTML.push(`
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-terracotta-50 border border-terracotta-100 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-terracotta-500"></span>
+              <div>
+                <p class="font-bold text-matte-900">${inst.label}</p>
+                <p class="text-[11px] text-terracotta-600">Prélèvement 4x • ${getAccountById(inst.accountId).name}</p>
+              </div>
+            </div>
+            <span class="font-bold text-terracotta-600">-${formatCurrency(inst.amount)}</span>
+          </div>
+        `);
+      });
+
+      if (eventsHTML.length === 0) {
+        eventsContainer.innerHTML = `<p class="text-xs text-walnut-700/70 italic py-4 text-center">Aucune mensualité 4x ni rentrée exceptionnelle sur ce mois.</p>`;
+      } else {
+        eventsContainer.innerHTML = eventsHTML.join('');
+      }
+
+      // Tableau détaillé du mois
+      const query = (document.getElementById('dashboard-search').value || '').toLowerCase();
+      const tbody = document.getElementById('dashboard-detail-tbody');
+      const filteredItems = data.allItems.filter(item =>
+        item.label.toLowerCase().includes(query) ||
+        getCategoryById(item.categoryId).name.toLowerCase().includes(query)
+      );
+
+      tbody.innerHTML = filteredItems.map(item => {
+        const cat = getCategoryById(item.categoryId);
+        const acc = getAccountById(item.accountId);
+        const isInc = item.type === 'income';
+        return `
+          <tr class="hover:bg-cream/90 transition">
+            <td class="py-2.5 px-3 font-medium text-matte-900">${item.label}</td>
+            <td class="py-2.5 px-3">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold" style="background-color: ${cat.color}18; color: ${cat.color}">
+                <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${cat.color}"></span>
+                ${cat.name}
+              </span>
+            </td>
+            <td class="py-2.5 px-3 text-xs text-walnut-700">${acc.name}</td>
+            <td class="py-2.5 px-3 text-xs text-walnut-700/80">${item.source}</td>
+            <td class="py-2.5 px-3 text-right font-bold ${isInc ? 'text-olive-700' : 'text-matte-900'}">
+              ${isInc ? '+' : '-'}${formatCurrency(item.amount)}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      renderSVGCharts(data);
+    }
+
+    function renderSVGCharts(currentMonthData) {
+      // 1. Camembert SVG pur par Catégorie
+      const catTotals = {};
+      currentMonthData.allItems
+        .filter(i => i.type === 'expense')
+        .forEach(item => {
+          catTotals[item.categoryId] = (catTotals[item.categoryId] || 0) + item.amount;
+        });
+
+      const entries = Object.entries(catTotals)
+        .map(([catId, val]) => ({ cat: getCategoryById(catId), val }))
+        .sort((a, b) => b.val - a.val);
+
+      const totalExp = entries.reduce((s, e) => s + e.val, 0);
+      const catContainer = document.getElementById('svg-category-chart-container');
+
+      if (totalExp <= 0) {
+        catContainer.innerHTML = `<p class="text-xs text-walnut-700/70 italic py-6">Aucune dépense sur ce filtre.</p>`;
+      } else {
+        const radius = 56;
+        const circumference = 2 * Math.PI * radius;
+        let accumulatedPct = 0;
+
+        const circles = entries.map(entry => {
+          const pct = entry.val / totalExp;
+          const dashArray = `${pct * circumference} ${circumference}`;
+          const dashOffset = -accumulatedPct * circumference;
+          accumulatedPct += pct;
+          return `<circle cx="75" cy="75" r="${radius}" fill="transparent" stroke="${entry.cat.color}" stroke-width="20" stroke-dasharray="${dashArray}" stroke-dashoffset="${dashOffset}" />`;
+        }).join('');
+
+        const legend = entries.slice(0, 6).map(entry => {
+          const pct = Math.round((entry.val / totalExp) * 100);
+          return `
+            <div class="flex items-center justify-between text-xs gap-3">
+              <div class="flex items-center gap-2 truncate">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${entry.cat.color}"></span>
+                <span class="font-medium text-matte-900 truncate">${entry.cat.name}</span>
+              </div>
+              <div class="shrink-0 text-right">
+                <span class="font-bold text-matte-900">${formatCurrency(entry.val)}</span>
+                <span class="text-[11px] text-walnut-700/70 ml-1">(${pct}%)</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        catContainer.innerHTML = `
+          <div class="relative w-36 h-36 shrink-0 flex items-center justify-center">
+            <svg viewBox="0 0 150 150" class="w-full h-full -rotate-90">
+              ${circles}
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+              <span class="text-[10px] uppercase font-bold text-walnut-700">Total</span>
+              <span class="text-xs font-extrabold text-matte-900">${Math.round(totalExp)} €</span>
+            </div>
+          </div>
+          <div class="flex-1 w-full space-y-2">
+            ${legend}
+          </div>
+        `;
+      }
+
+      // 2. Graphique Barres SVG pur : Projection Fin de mois & 4x sur 6 mois
+      const monthsData = [];
+      for (let i = 0; i < 6; i++) {
+        const d = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + i, 1);
+        const mk = getMonthKey(d);
+        const mData = computeMonthBudget(mk, selectedAccount);
+        monthsData.push({
+          label: d.toLocaleDateString('fr-FR', { month: 'short' }),
+          endMonth: mData.endOfMonthAmount,
+          inst4x: mData.installmentDues.reduce((s, x) => s + x.amount, 0)
+        });
+      }
+
+      const maxVal = Math.max(100, ...monthsData.map(m => Math.max(Math.abs(m.endMonth), m.inst4x)));
+      const projContainer = document.getElementById('svg-projection-chart-container');
+
+      const barsHTML = monthsData.map(m => {
+        const hEnd = Math.max(6, Math.round((Math.abs(m.endMonth) / maxVal) * 110));
+        const h4x = m.inst4x > 0 ? Math.max(6, Math.round((m.inst4x / maxVal) * 110)) : 0;
+        const endColor = m.endMonth >= 0 ? '#4F6336' : '#C46243';
+
+        return `
+          <div class="flex flex-col items-center flex-1 gap-1.5">
+            <span class="text-[10px] font-bold ${m.endMonth >= 0 ? 'text-olive-800' : 'text-terracotta-600'}">${Math.round(m.endMonth)}€</span>
+            <div class="h-28 w-full flex items-end justify-center gap-1 border-b border-[#DDD3BE] pb-1">
+              <div style="height: ${hEnd}px; background-color: ${endColor};" class="w-4 rounded-t-md transition-all" title="Fin de mois : ${formatCurrency(m.endMonth)}"></div>
+              ${h4x > 0 ? `<div style="height: ${h4x}px; background-color: #C46243;" class="w-3 rounded-t-md opacity-85 transition-all" title="Mensualités 4x : ${formatCurrency(m.inst4x)}"></div>` : ''}
+            </div>
+            <span class="text-[11px] font-bold capitalize text-walnut-800">${m.label}</span>
+          </div>
+        `;
+      }).join('');
+
+      projContainer.innerHTML = `
+        <div class="flex items-end justify-between gap-2 pt-2">
+          ${barsHTML}
+        </div>
+        <div class="flex items-center justify-center gap-4 mt-3 text-[11px] text-walnut-800">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-olive-600 inline-block"></span> Montant fin de mois</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-terracotta-500 inline-block"></span> Mensualités 4x</span>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. IMPORT CSV & PDF + CLASSIFICATION IA AVEC APPRENTISSAGE
+    // =========================================================================
+    function classifyLabelWithAI(label, isIncome) {
+      if (isIncome) return 'cat_revenus';
+      const upper = label.toUpperCase();
+      for (const rule of appData.aiRules) {
+        if (upper.includes(rule.keyword.toUpperCase())) {
+          return rule.categoryId;
+        }
+      }
+      return 'cat_autres';
+    }
+
+    function learnRuleFromCorrection(label, newCategoryId) {
+      const stopWords = new Set(['CARTE', 'CB', 'PAIEMENT', 'PRLV', 'SEPA', 'VIREMENT', 'VIR', 'DU', 'AU', 'LE', 'LA', 'LES', 'DE', 'DES', 'FACTURE', 'ACHAT']);
+      const tokens = label.toUpperCase()
+        .replace(/[^A-Z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(w => w.length >= 3 && !stopWords.has(w) && !/^\d+$/.test(w));
+
+      if (tokens.length === 0) return;
+      const keyword = tokens[0];
+
+      const existingIdx = appData.aiRules.findIndex(r => r.keyword === keyword);
+      if (existingIdx >= 0) {
+        appData.aiRules[existingIdx].categoryId = newCategoryId;
+      } else {
+        appData.aiRules.unshift({ keyword, categoryId: newCategoryId });
+      }
+
+      let updatedCount = 0;
+      appData.transactions.forEach(tx => {
+        if (tx.label.toUpperCase().includes(keyword) && tx.type === 'expense') {
+          tx.categoryId = newCategoryId;
+          updatedCount++;
+        }
+      });
+
+      saveData();
+      showToast(`IA mise à jour : "${keyword}" → ${getCategoryById(newCategoryId).name} (${updatedCount} op. actualisée(s))`);
+    }
+
+    async function handleStatementFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const fileName = file.name.toLowerCase();
+      if (fileName.endsWith('.pdf')) {
+        await parsePDFStatement(file);
+      } else {
+        await parseCSVStatement(file);
+      }
+      event.target.value = '';
+    }
+
+    async function parseCSVStatement(file) {
+      const buffer = await file.arrayBuffer();
+      let text = new TextDecoder('utf-8').decode(buffer);
+      if (text.includes('')) {
+        text = new TextDecoder('windows-1252').decode(buffer);
+      }
+
+      const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+      if (lines.length < 2) {
+        showToast('Fichier CSV vide ou illisible.', 'error');
+        return;
+      }
+
+      const firstLines = lines.slice(0, 5).join('\n');
+      const sep = (firstLines.match(/;/g) || []).length >= (firstLines.match(/,/g) || []).length ? ';' : ',';
+
+      const parsed = [];
+      for (let i = 0; i < lines.length; i++) {
+        const cols = lines[i].split(sep).map(c => c.replace(/^"|"$/g, '').trim());
+        if (cols.length < 2) continue;
+
+        let foundDate = null;
+        let dateColIdx = -1;
+        for (let c = 0; c < cols.length; c++) {
+          const d = normalizeFrenchDate(cols[c]);
+          if (d) {
+            foundDate = d;
+            dateColIdx = c;
+            break;
+          }
+        }
+        if (!foundDate) continue;
+
+        let amount = null;
+        let isIncome = false;
+        const numericCols = [];
+        for (let c = 0; c < cols.length; c++) {
+          if (c === dateColIdx) continue;
+          const cleanNum = cols[c].replace(/\s/g, '').replace('€', '').replace(',', '.');
+          if (/^[+-]?\d+(\.\d+)?$/.test(cleanNum)) {
+            numericCols.push({ idx: c, val: parseFloat(cleanNum) });
+          }
+        }
+
+        if (numericCols.length === 0) continue;
+
+        if (numericCols.length === 1) {
+          const v = numericCols[0].val;
+          isIncome = v > 0;
+          amount = Math.abs(v);
+        } else {
+          const nonZero = numericCols.find(n => n.val !== 0);
+          if (!nonZero) continue;
+          if (nonZero.val < 0) {
+            isIncome = false;
+            amount = Math.abs(nonZero.val);
+          } else {
+            isIncome = numericCols.indexOf(nonZero) === 1;
+            amount = Math.abs(nonZero.val);
+          }
+        }
+
+        let bestLabel = '';
+        for (let c = 0; c < cols.length; c++) {
+          if (c === dateColIdx || numericCols.some(n => n.idx === c)) continue;
+          if (cols[c].length > bestLabel.length) bestLabel = cols[c];
+        }
+        if (!bestLabel) bestLabel = 'Opération bancaire';
+
+        parsed.push({
+          selected: true,
+          date: foundDate,
+          label: bestLabel,
+          amount,
+          type: isIncome ? 'income' : 'expense',
+          categoryId: classifyLabelWithAI(bestLabel, isIncome)
+        });
+      }
+
+      if (parsed.length === 0) {
+        showToast('Aucune ligne valide détectée dans ce CSV. Essayez le copier-coller.', 'error');
+        return;
+      }
+
+      pendingImportRows = parsed;
+      renderImportPreview();
+    }
+
+    async function parsePDFStatement(file) {
+      if (!window.pdfjsLib) {
+        showToast('Lecteur PDF non chargé. Utilisez le copier-coller.', 'error');
+        return;
+      }
+
+      showToast('Lecture du relevé PDF en cours...', 'info');
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        let fullText = '';
+
+        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+          const page = await pdf.getPage(pageNum);
+          const textContent = await page.getTextContent();
+          const linesMap = {};
+          textContent.items.forEach(item => {
+            const y = Math.round(item.transform[5] / 4) * 4;
+            if (!linesMap[y]) linesMap[y] = [];
+            linesMap[y].push({ x: item.transform[4], str: item.str });
+          });
+
+          const sortedYs = Object.keys(linesMap).map(Number).sort((a, b) => b - a);
+          sortedYs.forEach(y => {
+            const rowStr = linesMap[y]
+              .sort((a, b) => a.x - b.x)
+              .map(i => i.str)
+              .join(' ');
+            fullText += rowStr + '\n';
+          });
+        }
+
+        extractTransactionsFromRawText(fullText);
+      } catch (err) {
+        console.error(err);
+        showToast('Impossible de lire ce PDF (peut-être protégé). Copiez-collez le texte.', 'error');
+      }
+    }
+
+    function parsePastedText() {
+      const raw = document.getElementById('raw-statement-text').value;
+      if (!raw.trim()) {
+        showToast('Collez d\'abord les lignes de votre relevé.', 'error');
+        return;
+      }
+      extractTransactionsFromRawText(raw);
+    }
+
+    function extractTransactionsFromRawText(text) {
+      const lines = text.split(/\r?\n/);
+      const parsed = [];
+      const currentYear = selectedDate.getFullYear();
+
+      const lineRegex = /(\d{2}\/\d{2}(?:\/\d{2,4})?)\s+(.+?)\s+([+-]?\d{1,3}(?:[\s.]\d{3})*,\d{2}|[+-]?\d+\.\d{2})\s*€?$/;
+
+      lines.forEach(line => {
+        const cleanLine = line.replace(/\s+/g, ' ').trim();
+        const match = cleanLine.match(lineRegex);
+        if (match) {
+          let rawDate = match[1];
+          if (rawDate.length === 5) rawDate = `${rawDate}/${currentYear}`;
+          const isoDate = normalizeFrenchDate(rawDate);
+          const label = match[2].trim();
+          const rawAmt = match[3].replace(/\s/g, '').replace(',', '.');
+          const numVal = parseFloat(rawAmt);
+
+          if (isoDate && !isNaN(numVal) && numVal !== 0) {
+            const isIncome = numVal > 0 && (
+              rawAmt.startsWith('+') ||
+              /VIREMENT|VIR|CAF|PAJEMPLOI|SALAIRE|REMBOURSEMENT|AVOIR/i.test(label)
+            );
+            parsed.push({
+              selected: true,
+              date: isoDate,
+              label,
+              amount: Math.abs(numVal),
+              type: isIncome ? 'income' : 'expense',
+              categoryId: classifyLabelWithAI(label, isIncome)
+            });
+          }
+        }
+      });
+
+      if (parsed.length === 0) {
+        showToast('Aucune opération reconnue. Vérifiez le format (Date Libellé Montant).', 'error');
+        return;
+      }
+
+      pendingImportRows = parsed;
+      renderImportPreview();
+    }
+
+    function normalizeFrenchDate(str) {
+      let m = str.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{4})$/);
+      if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+      m = str.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{2})$/);
+      if (m) return `20${m[3]}-${m[2]}-${m[1]}`;
+      m = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (m) return str;
+      return null;
+    }
+
+    function renderImportPreview() {
+      const box = document.getElementById('import-preview-box');
+      box.classList.remove('hidden');
+      document.getElementById('import-preview-count').textContent = pendingImportRows.length;
+
+      const tbody = document.getElementById('import-preview-tbody');
+      tbody.innerHTML = pendingImportRows.map((row, idx) => `
+        <tr class="hover:bg-cream">
+          <td class="py-2 px-3"><input type="checkbox" ${row.selected ? 'checked' : ''} onchange="pendingImportRows[${idx}].selected = this.checked" /></td>
+          <td class="py-2 px-3 font-mono text-walnut-700">${row.date}</td>
+          <td class="py-2 px-3 font-medium text-matte-900">${row.label}</td>
+          <td class="py-2 px-3">
+            <select onchange="updatePreviewRowCategory(${idx}, this.value)" class="px-2 py-1 rounded-lg border border-[#DDD3BE] bg-cream text-xs font-semibold">
+              ${appData.categories.map(c => `<option value="${c.id}" ${c.id === row.categoryId ? 'selected' : ''}>${c.name}</option>`).join('')}
+            </select>
+          </td>
+          <td class="py-2 px-3 text-right font-bold ${row.type === 'income' ? 'text-olive-700' : 'text-matte-900'}">
+            ${row.type === 'income' ? '+' : '-'}${formatCurrency(row.amount)}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function updatePreviewRowCategory(idx, newCatId) {
+      pendingImportRows[idx].categoryId = newCatId;
+      learnRuleFromCorrection(pendingImportRows[idx].label, newCatId);
+      pendingImportRows.forEach(r => {
+        if (r.type === 'expense') {
+          r.categoryId = classifyLabelWithAI(r.label, false);
+        }
+      });
+      renderImportPreview();
+    }
+
+    function toggleAllPreviewRows(checked) {
+      pendingImportRows.forEach(r => r.selected = checked);
+      renderImportPreview();
+    }
+
+    function cancelImportPreview() {
+      pendingImportRows = [];
+      document.getElementById('import-preview-box').classList.add('hidden');
+    }
+
+    function confirmImportTransactions() {
+      const targetAccount = document.getElementById('import-target-account').value;
+      const toAdd = pendingImportRows.filter(r => r.selected);
+
+      if (toAdd.length === 0) {
+        showToast('Sélectionnez au moins une ligne à importer.', 'error');
+        return;
+      }
+
+      toAdd.forEach(row => {
+        appData.transactions.push({
+          id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          date: row.date,
+          label: row.label,
+          amount: row.amount,
+          type: row.type,
+          categoryId: row.categoryId,
+          accountId: targetAccount
+        });
+      });
+
+      saveData();
+      cancelImportPreview();
+      document.getElementById('raw-statement-text').value = '';
+      showToast(`${toAdd.length} opération(s) importée(s) dans ${getAccountById(targetAccount).name} !`);
+      refreshAllViews();
+    }
+
+    function addManualTransaction(event) {
+      event.preventDefault();
+      const date = document.getElementById('tx-date').value;
+      const label = document.getElementById('tx-label').value.trim();
+      const amount = Math.abs(parseFloat(document.getElementById('tx-amount').value));
+      const type = document.getElementById('tx-type').value;
+      const accountId = document.getElementById('tx-account').value;
+      const categoryId = document.getElementById('tx-category').value;
+
+      if (!date || !label || isNaN(amount) || amount <= 0) return;
+
+      appData.transactions.push({
+        id: 'tx_' + Date.now(),
+        date,
+        label,
+        amount,
+        type,
+        categoryId,
+        accountId
+      });
+
+      saveData();
+      document.getElementById('tx-label').value = '';
+      document.getElementById('tx-amount').value = '';
+      showToast('Opération ajoutée !');
+      refreshAllViews();
+    }
+
+    function renderTransactionsList() {
+      const monthKey = getMonthKey(selectedDate);
+      const catFilter = document.getElementById('tx-filter-category').value;
+
+      const list = appData.transactions
+        .filter(t => t.date.startsWith(monthKey))
+        .filter(t => selectedAccount === 'all' || t.accountId === selectedAccount)
+        .filter(t => catFilter === 'all' || t.categoryId === catFilter)
+        .sort((a, b) => b.date.localeCompare(a.date));
+
+      const tbody = document.getElementById('transactions-tbody');
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-walnut-700/70 italic">Aucune opération enregistrée pour ce mois. Importez un relevé CSV/PDF ci-dessus !</td></tr>`;
+      } else {
+        tbody.innerHTML = list.map(tx => `
+          <tr class="hover:bg-cream transition">
+            <td class="py-2.5 px-2 text-xs font-mono text-walnut-700">${new Date(tx.date).toLocaleDateString('fr-FR')}</td>
+            <td class="py-2.5 px-2 font-medium text-matte-900">${tx.label}</td>
+            <td class="py-2.5 px-2 text-xs text-walnut-700">${getAccountById(tx.accountId).name}</td>
+            <td class="py-2.5 px-2">
+              <select onchange="changeTransactionCategory('${tx.id}', this.value)" class="px-2 py-1 text-xs font-semibold rounded-lg border border-[#DDD3BE] bg-white">
+                ${appData.categories.map(c => `<option value="${c.id}" ${c.id === tx.categoryId ? 'selected' : ''}>${c.name}</option>`).join('')}
+              </select>
+            </td>
+            <td class="py-2.5 px-2 text-right font-bold ${tx.type === 'income' ? 'text-olive-700' : 'text-matte-900'}">
+              ${tx.type === 'income' ? '+' : '-'}${formatCurrency(tx.amount)}
+            </td>
+            <td class="py-2.5 px-2 text-center">
+              <button onclick="deleteTransaction('${tx.id}')" class="p-1 text-walnut-700/50 hover:text-terracotta-600 transition" title="Supprimer">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      document.getElementById('rules-count').textContent = appData.aiRules.length;
+      const rulesList = document.getElementById('ai-rules-list');
+      rulesList.innerHTML = appData.aiRules.map((rule, idx) => {
+        const cat = getCategoryById(rule.categoryId);
+        return `
+          <div class="flex items-center justify-between p-2 rounded-xl bg-cream border border-[#E5DEC9] text-xs">
+            <div class="truncate pr-2">
+              <span class="font-mono font-bold text-walnut-800">${rule.keyword}</span>
+              <span class="text-walnut-700/50 mx-1">→</span>
+              <span class="font-semibold" style="color: ${cat.color}">${cat.name}</span>
+            </div>
+            <button onclick="deleteAiRule(${idx})" class="text-walnut-700/50 hover:text-terracotta-600 shrink-0">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function changeTransactionCategory(txId, newCatId) {
+      const tx = appData.transactions.find(t => t.id === txId);
+      if (!tx) return;
+      tx.categoryId = newCatId;
+      learnRuleFromCorrection(tx.label, newCatId);
+      refreshAllViews();
+    }
+
+    function deleteTransaction(txId) {
+      appData.transactions = appData.transactions.filter(t => t.id !== txId);
+      saveData();
+      refreshAllViews();
+    }
+
+    function deleteAiRule(idx) {
+      appData.aiRules.splice(idx, 1);
+      saveData();
+      renderTransactionsList();
+    }
+
+    // =========================================================================
+    // 7. ACHATS EN 4X SANS FRAIS & RENTRÉES DATÉES
+    // =========================================================================
+    function openQuickInstallmentForm() {
+      switchTab('installments');
+      setTimeout(() => {
+        const labelInput = document.getElementById('inst-label');
+        const submitBtn = document.getElementById('btn-submit-installment');
+        if (labelInput) {
+          labelInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          labelInput.focus();
+        }
+        if (submitBtn) {
+          submitBtn.classList.add('ring-4', 'ring-burgundy-300');
+          setTimeout(() => submitBtn.classList.remove('ring-4', 'ring-burgundy-300'), 1400);
+        }
+      }, 60);
+    }
+
+    function updateInstallmentPreview() {
+      const total = parseFloat(document.getElementById('inst-total').value);
+      const count = parseInt(document.getElementById('inst-count').value, 10) || 4;
+      const startDate = document.getElementById('inst-start-date').value;
+      const banner = document.getElementById('inst-preview-banner');
+
+      if (!total || total <= 0 || !startDate) {
+        banner.textContent = 'Saisissez un montant et une date de début pour voir le découpage mensuel.';
+        return;
+      }
+
+      const part = total / count;
+      const endDate = addMonths(startDate, count - 1);
+      banner.innerHTML = `Découpage automatique : <strong>${count} mensualités de ${formatCurrency(part)}</strong> (du ${new Date(startDate).toLocaleDateString('fr-FR')} au ${new Date(endDate).toLocaleDateString('fr-FR')}).`;
+    }
+
+    function addInstallmentPlan(event) {
+      event.preventDefault();
+      const label = document.getElementById('inst-label').value.trim();
+      const totalAmount = parseFloat(document.getElementById('inst-total').value);
+      const count = parseInt(document.getElementById('inst-count').value, 10);
+      const startDate = document.getElementById('inst-start-date').value;
+      const accountId = document.getElementById('inst-account').value;
+      const categoryId = document.getElementById('inst-category').value;
+
+      if (!label || !totalAmount || !startDate) return;
+
+      appData.installmentPlans.push({
+        id: 'inst_' + Date.now(),
+        label,
+        totalAmount,
+        count,
+        startDate,
+        accountId,
+        categoryId
+      });
+
+      saveData();
+      document.getElementById('inst-label').value = '';
+      document.getElementById('inst-total').value = '';
+      showToast(`Échéancier ${count}x ajouté ! Votre bandeau et les prochains mois sont mis à jour.`);
+      refreshAllViews();
+    }
+
+    function deleteInstallmentPlan(id) {
+      customConfirm('Supprimer cet échéancier ?', 'Toutes les mensualités associées seront retirées de vos prévisions.', () => {
+        appData.installmentPlans = appData.installmentPlans.filter(p => p.id !== id);
+        saveData();
+        refreshAllViews();
+      });
+    }
+
+    function addPlannedIncome(event) {
+      event.preventDefault();
+      const label = document.getElementById('inc-label').value.trim();
+      const amount = parseFloat(document.getElementById('inc-amount').value);
+      const date = document.getElementById('inc-date').value;
+      const accountId = document.getElementById('inc-account').value;
+      const status = document.getElementById('inc-status').value;
+
+      if (!label || !amount || !date) return;
+
+      appData.plannedIncomes.push({
+        id: 'pinc_' + Date.now(),
+        label,
+        amount,
+        date,
+        accountId,
+        status
+      });
+
+      saveData();
+      document.getElementById('inc-label').value = '';
+      document.getElementById('inc-amount').value = '';
+      showToast('Rentrée d\'argent ajoutée au bandeau budgétaire !');
+      refreshAllViews();
+    }
+
+    function togglePlannedIncomeStatus(id) {
+      const item = appData.plannedIncomes.find(p => p.id === id);
+      if (!item) return;
+      item.status = item.status === 'planned' ? 'received' : 'planned';
+      saveData();
+      refreshAllViews();
+    }
+
+    function deletePlannedIncome(id) {
+      appData.plannedIncomes = appData.plannedIncomes.filter(p => p.id !== id);
+      saveData();
+      refreshAllViews();
+    }
+
+    function renderInstallmentsAndPlanned() {
+      const instList = document.getElementById('installments-list');
+      const currentMonthKey = getMonthKey(selectedDate);
+
+      const filteredPlans = appData.installmentPlans.filter(p => selectedAccount === 'all' || p.accountId === selectedAccount);
+
+      if (filteredPlans.length === 0) {
+        instList.innerHTML = `<p class="text-xs text-walnut-700/70 italic">Aucun paiement en 4x sans frais enregistré.</p>`;
+      } else {
+        instList.innerHTML = filteredPlans.map(plan => {
+          const monthly = plan.totalAmount / plan.count;
+          let paidCount = 0;
+          for (let i = 0; i < plan.count; i++) {
+            const dKey = addMonths(plan.startDate, i).slice(0, 7);
+            if (dKey <= currentMonthKey) paidCount++;
+          }
+          const pct = Math.min(100, Math.round((paidCount / plan.count) * 100));
+          const remaining = Math.max(0, plan.totalAmount - paidCount * monthly);
+
+          return `
+            <div class="p-4 rounded-xl bg-cream border border-[#E5DEC9]">
+              <div class="flex items-start justify-between gap-2 mb-2">
+                <div>
+                  <h4 class="font-bold text-sm text-matte-900">${plan.label}</h4>
+                  <p class="text-xs text-walnut-700">${plan.count}x ${formatCurrency(monthly)} • ${getAccountById(plan.accountId).name}</p>
+                </div>
+                <button onclick="deleteInstallmentPlan('${plan.id}')" class="p-1 text-walnut-700/50 hover:text-terracotta-600">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+              <div class="w-full h-2 bg-sand rounded-full overflow-hidden mb-2">
+                <div class="bg-olive-600 h-full rounded-full" style="width: ${pct}%"></div>
+              </div>
+              <div class="flex justify-between text-xs">
+                <span class="font-bold text-olive-700">${paidCount}/${plan.count} échéances passées/en cours</span>
+                <span class="text-walnut-800">Reste : <strong>${formatCurrency(remaining)}</strong></span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Rentrées d'argent datées
+      const incList = document.getElementById('planned-incomes-list');
+      const filteredIncs = appData.plannedIncomes
+        .filter(p => selectedAccount === 'all' || p.accountId === selectedAccount)
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      if (filteredIncs.length === 0) {
+        incList.innerHTML = `<p class="text-xs text-walnut-700/70 italic">Aucune rentrée exceptionnelle programmée.</p>`;
+      } else {
+        incList.innerHTML = filteredIncs.map(p => {
+          const isRec = p.status === 'received';
+          return `
+            <div class="flex items-center justify-between p-3.5 rounded-xl bg-cream border border-[#E5DEC9]">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-sm text-matte-900">${p.label}</span>
+                  <button onclick="togglePlannedIncomeStatus('${p.id}')" class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isRec ? 'bg-olive-100 text-olive-800' : 'bg-amberwarm-100 text-amberwarm-700'}">
+                    ${isRec ? '✓ Reçu' : '⏳ Prévu'}
+                  </button>
+                </div>
+                <p class="text-xs text-walnut-700 mt-0.5">Date : ${new Date(p.date).toLocaleDateString('fr-FR')} • ${getAccountById(p.accountId).name}</p>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="font-bold text-olive-700 text-sm">+${formatCurrency(p.amount)}</span>
+                <button onclick="deletePlannedIncome('${p.id}')" class="text-walnut-700/50 hover:text-terracotta-600">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 8. CHARGES FIXES & RECETTES RÉCURRENTES
+    // =========================================================================
+    function addRecurringItem(event, kind) {
+      event.preventDefault();
+      if (kind === 'income') {
+        const label = document.getElementById('rec-inc-label').value.trim();
+        const amount = parseFloat(document.getElementById('rec-inc-amount').value);
+        const accountId = document.getElementById('rec-inc-account').value;
+        if (!label || !amount) return;
+        appData.recurringIncomes.push({ id: 'ri_' + Date.now(), label, amount, accountId, active: true });
+        document.getElementById('rec-inc-label').value = '';
+        document.getElementById('rec-inc-amount').value = '';
+      } else {
+        const label = document.getElementById('rec-exp-label').value.trim();
+        const amount = parseFloat(document.getElementById('rec-exp-amount').value);
+        const categoryId = document.getElementById('rec-exp-category').value;
+        const accountId = document.getElementById('rec-exp-account').value;
+        if (!label || !amount) return;
+        appData.recurringExpenses.push({ id: 're_' + Date.now(), label, amount, categoryId, accountId, active: true });
+        document.getElementById('rec-exp-label').value = '';
+        document.getElementById('rec-exp-amount').value = '';
+      }
+      saveData();
+      showToast('Poste récurrent enregistré !');
+      refreshAllViews();
+    }
+
+    function toggleRecurringActive(kind, id) {
+      const list = kind === 'income' ? appData.recurringIncomes : appData.recurringExpenses;
+      const item = list.find(i => i.id === id);
+      if (item) item.active = !item.active;
+      saveData();
+      refreshAllViews();
+    }
+
+    function updateRecurringAmount(kind, id, newVal) {
+      const list = kind === 'income' ? appData.recurringIncomes : appData.recurringExpenses;
+      const item = list.find(i => i.id === id);
+      const parsed = parseFloat(newVal);
+      if (item && !isNaN(parsed) && parsed >= 0) {
+        item.amount = parsed;
+        saveData();
+        refreshAllViews();
+      }
+    }
+
+    function deleteRecurringItem(kind, id) {
+      if (kind === 'income') {
+        appData.recurringIncomes = appData.recurringIncomes.filter(i => i.id !== id);
+      } else {
+        appData.recurringExpenses = appData.recurringExpenses.filter(i => i.id !== id);
+      }
+      saveData();
+      refreshAllViews();
+    }
+
+    function renderRecurringViews() {
+      const matchAcc = (accId) => selectedAccount === 'all' || accId === selectedAccount;
+
+      const incomes = appData.recurringIncomes.filter(i => matchAcc(i.accountId));
+      const totalInc = incomes.filter(i => i.active).reduce((s, i) => s + i.amount, 0);
+      document.getElementById('total-recurring-income-badge').textContent = `+${formatCurrency(totalInc)} / mois`;
+
+      document.getElementById('recurring-income-list').innerHTML = incomes.map(inc => `
+        <div class="flex items-center justify-between p-3 rounded-xl bg-cream border border-[#E5DEC9] ${inc.active ? '' : 'opacity-50'}">
+          <div class="flex items-center gap-2.5">
+            <input type="checkbox" ${inc.active ? 'checked' : ''} onchange="toggleRecurringActive('income', '${inc.id}')" class="rounded text-olive-600" />
+            <div>
+              <p class="font-bold text-sm text-matte-900">${inc.label}</p>
+              <p class="text-[11px] text-walnut-700">${getAccountById(inc.accountId).name}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="number" step="0.01" value="${inc.amount.toFixed(2)}" onchange="updateRecurringAmount('income', '${inc.id}', this.value)" class="w-24 px-2 py-1 text-right text-sm font-bold text-olive-700 bg-white border border-[#DDD3BE] rounded-lg" />
+            <button onclick="deleteRecurringItem('income', '${inc.id}')" class="text-walnut-700/50 hover:text-terracotta-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+      `).join('');
+
+      const expenses = appData.recurringExpenses.filter(e => matchAcc(e.accountId));
+      const totalExp = expenses.filter(e => e.active).reduce((s, e) => s + e.amount, 0);
+      document.getElementById('total-recurring-expense-badge').textContent = `-${formatCurrency(totalExp)} / mois`;
+
+      document.getElementById('recurring-expense-list').innerHTML = expenses.map(exp => {
+        const cat = getCategoryById(exp.categoryId);
+        return `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-cream border border-[#E5DEC9] ${exp.active ? '' : 'opacity-50'}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" ${exp.active ? 'checked' : ''} onchange="toggleRecurringActive('expense', '${exp.id}')" class="rounded text-olive-600" />
+              <div class="truncate">
+                <p class="font-bold text-sm text-matte-900 truncate">${exp.label}</p>
+                <div class="flex items-center gap-1.5 text-[11px] text-walnut-700">
+                  <span class="w-2 h-2 rounded-full" style="background-color: ${cat.color}"></span>
+                  <span>${cat.name}</span>
+                  <span>•</span>
+                  <span>${getAccountById(exp.accountId).name}</span>
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <input type="number" step="0.01" value="${exp.amount.toFixed(2)}" onchange="updateRecurringAmount('expense', '${exp.id}', this.value)" class="w-24 px-2 py-1 text-right text-sm font-bold text-matte-900 bg-white border border-[#DDD3BE] rounded-lg" />
+              <button onclick="deleteRecurringItem('expense', '${exp.id}')" class="text-walnut-700/50 hover:text-terracotta-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 9. ÉPARGNE, ENVELOPPES & CATÉGORIES / COMPTES PERSONNALISABLES
+    // =========================================================================
+    function updateMonthlySavingsGoal(val) {
+      const parsed = parseFloat(val);
+      if (!isNaN(parsed) && parsed >= 0) {
+        appData.monthlySavingsGoal = parsed;
+        saveData();
+        showToast(`Objectif d'épargne mensuel fixé à ${formatCurrency(parsed)}`);
+        renderDashboard();
+      }
+    }
+
+    function promptEditSavingsGoal() {
+      switchTab('savings');
+      document.getElementById('monthly-savings-goal-input').focus();
+    }
+
+    function addSavingsPot(event) {
+      event.preventDefault();
+      const name = document.getElementById('pot-name').value.trim();
+      const target = parseFloat(document.getElementById('pot-target').value) || 1000;
+      const current = parseFloat(document.getElementById('pot-initial').value) || 0;
+      if (!name) return;
+
+      appData.savingsPots.push({ id: 'pot_' + Date.now(), name, target, current });
+      saveData();
+      document.getElementById('pot-name').value = '';
+      document.getElementById('pot-target').value = '';
+      document.getElementById('pot-initial').value = '';
+      renderSavingsAndCategories();
+    }
+
+    function depositToPot(id, amount) {
+      const pot = appData.savingsPots.find(p => p.id === id);
+      if (!pot) return;
+      pot.current = Math.max(0, pot.current + amount);
+      saveData();
+      showToast(amount > 0 ? `+${formatCurrency(amount)} mis de côté dans "${pot.name}" !` : `${formatCurrency(Math.abs(amount))} retiré.`);
+      renderSavingsAndCategories();
+    }
+
+    function deleteSavingsPot(id) {
+      appData.savingsPots = appData.savingsPots.filter(p => p.id !== id);
+      saveData();
+      renderSavingsAndCategories();
+    }
+
+    function addCategory(event) {
+      event.preventDefault();
+      const name = document.getElementById('cat-name').value.trim();
+      const color = document.getElementById('cat-color').value;
+      if (!name) return;
+      appData.categories.push({ id: 'cat_' + Date.now(), name, color });
+      saveData();
+      document.getElementById('cat-name').value = '';
+      populateSelects();
+      renderSavingsAndCategories();
+      showToast(`Catégorie "${name}" ajoutée !`);
+    }
+
+    function deleteCategory(id) {
+      if (appData.categories.length <= 1) return;
+      appData.categories = appData.categories.filter(c => c.id !== id);
+      saveData();
+      populateSelects();
+      renderSavingsAndCategories();
+    }
+
+    function addBankAccount(event) {
+      event.preventDefault();
+      const name = document.getElementById('acc-name').value.trim();
+      if (!name) return;
+      appData.accounts.push({ id: 'acc_' + Date.now(), name });
+      saveData();
+      document.getElementById('acc-name').value = '';
+      populateSelects();
+      renderSavingsAndCategories();
+      showToast(`Compte "${name}" ajouté !`);
+    }
+
+    function deleteBankAccount(id) {
+      if (appData.accounts.length <= 1) {
+        showToast('Vous devez conserver au moins un compte.', 'error');
+        return;
+      }
+      appData.accounts = appData.accounts.filter(a => a.id !== id);
+      if (selectedAccount === id) selectedAccount = 'all';
+      saveData();
+      populateSelects();
+      refreshAllViews();
+    }
+
+    function openEnvelopeModal() {
+      populateSelects();
+      const m = document.getElementById('envelope-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeEnvelopeModal() {
+      const m = document.getElementById('envelope-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function saveNewEnvelope(event) {
+      event.preventDefault();
+      const name = document.getElementById('env-name').value.trim();
+      const budget = parseFloat(document.getElementById('env-budget').value);
+      const categoryId = document.getElementById('env-category').value;
+      const accountId = document.getElementById('env-account').value;
+      if (!name || !budget) return;
+
+      appData.envelopes.push({ id: 'env_' + Date.now(), name, budget, categoryId, accountId });
+      saveData();
+      closeEnvelopeModal();
+      renderDashboard();
+      showToast(`Enveloppe "${name}" créée !`);
+    }
+
+    function renderSavingsAndCategories() {
+      document.getElementById('monthly-savings-goal-input').value = appData.monthlySavingsGoal;
+
+      const totalSaved = appData.savingsPots.reduce((s, p) => s + p.current, 0);
+      document.getElementById('total-saved-display').textContent = formatCurrency(totalSaved);
+
+      document.getElementById('savings-pots-list').innerHTML = appData.savingsPots.map(pot => {
+        const pct = Math.min(100, Math.round((pot.current / pot.target) * 100));
+        return `
+          <div class="p-4 rounded-xl bg-cream border border-[#E5DEC9]">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="font-bold text-sm text-matte-900">${pot.name}</span>
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-olive-700">${formatCurrency(pot.current)} / ${formatCurrency(pot.target)}</span>
+                <button onclick="deleteSavingsPot('${pot.id}')" class="text-walnut-700/50 hover:text-terracotta-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+              </div>
+            </div>
+            <div class="w-full h-2.5 bg-sand rounded-full overflow-hidden mb-3">
+              <div class="bg-olive-600 h-full rounded-full transition-all" style="width: ${pct}%"></div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold text-walnut-700">${pct}% atteint</span>
+              <div class="flex items-center gap-1.5">
+                <button onclick="depositToPot('${pot.id}', 50)" class="px-2.5 py-1 rounded-lg bg-white border border-olive-200 text-olive-800 hover:bg-olive-50 text-xs font-bold">+50 €</button>
+                <button onclick="depositToPot('${pot.id}', 100)" class="px-2.5 py-1 rounded-lg bg-white border border-olive-200 text-olive-800 hover:bg-olive-50 text-xs font-bold">+100 €</button>
+                <button onclick="depositToPot('${pot.id}', ${appData.monthlySavingsGoal || 300})" class="px-2.5 py-1 rounded-lg bg-olive-600 text-white hover:bg-olive-700 text-xs font-bold">+Obj. (${appData.monthlySavingsGoal || 300}€)</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('categories-manager-list').innerHTML = appData.categories.map(cat => `
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-cream border border-[#E5DEC9] text-xs">
+          <div class="flex items-center gap-2 truncate">
+            <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${cat.color}"></span>
+            <span class="font-semibold text-matte-900 truncate">${cat.name}</span>
+          </div>
+          <button onclick="deleteCategory('${cat.id}')" class="text-walnut-700/50 hover:text-terracotta-600 shrink-0"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+        </div>
+      `).join('');
+
+      document.getElementById('accounts-manager-list').innerHTML = appData.accounts.map(acc => `
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-cream border border-[#E5DEC9] text-xs">
+          <span class="font-bold text-matte-900">${acc.name}</span>
+          <button onclick="deleteBankAccount('${acc.id}')" class="text-walnut-700/50 hover:text-terracotta-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 10. SAUVEGARDE JSON / RESTAURATION / RÉINITIALISATION
+    // =========================================================================
+    function exportBackupJSON() {
+      const dataStr = JSON.stringify(appData, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `budget-famille-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Sauvegarde JSON téléchargée sur votre appareil !');
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (imported && imported.accounts && imported.recurringExpenses) {
+            appData = imported;
+            saveData();
+            populateSelects();
+            refreshAllViews();
+            showToast('Sauvegarde restaurée avec succès !');
+          } else {
+            showToast('Fichier JSON non reconnu.', 'error');
+          }
+        } catch (err) {
+          showToast('Erreur lors de la lecture du fichier JSON.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function confirmResetDefault() {
+      customConfirm(
+        'Réinitialiser avec le budget 2026 ?',
+        'Cela restaurera vos recettes, charges fixes (Compte commun, Melo, Badem) et enveloppes d\'origine. Pensez à faire une sauvegarde JSON avant si vous avez saisi des opérations.',
+        () => {
+          appData = getDefaultData();
+          saveData();
+          populateSelects();
+          refreshAllViews();
+          showToast('Budget de référence 2026 restauré !');
+        }
+      );
+    }
+
+    // =========================================================================
+    // 11. INITIALISATION GLOBALE
+    // =========================================================================
+    function refreshAllViews() {
+      renderDashboard();
+      renderTransactionsList();
+      renderInstallmentsAndPlanned();
+      renderRecurringViews();
+      renderSavingsAndCategories();
+      lucide.createIcons();
+    }
+
+    window.onload = function () {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      document.getElementById('tx-date').value = todayIso;
+      document.getElementById('inst-start-date').value = todayIso;
+      document.getElementById('inc-date').value = todayIso;
+      document.getElementById('current-month-label').textContent = getMonthLabel(selectedDate);
+
+      populateSelects();
+      refreshAllViews();
+    };
+  </script>
+</body>
+</html>
