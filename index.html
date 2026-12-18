@@ -64,7 +64,6 @@
     .acc-line { display: flex; justify-content: space-between; font-size: 0.86rem; color: var(--muted); margin: 3px 0; }
     .acc-line strong { color: var(--text); }
 
-    /* Tuiles pliables */
     .tiles-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; margin-bottom: 16px; }
     .tile-header { display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; }
     .tile-title { font-size: 1.08rem; font-weight: 800; margin: 0; }
@@ -87,7 +86,6 @@
     .badge-red { background: var(--red-soft); color: var(--red); }
     .badge-amber { background: var(--amber-soft); color: var(--amber); }
 
-    /* Volet 2 & Graphiques */
     .dropzone {
       border: 2px dashed var(--accent);
       background: var(--accent-soft);
@@ -126,7 +124,6 @@
     </div>
   </header>
 
-  <!-- Objectif 8 000 € -->
   <div class="card">
     <div class="goal-top">
       <div class="goal-title">Objectif Épargne : 8 000 € au 31/12/2027</div>
@@ -143,13 +140,11 @@
     </div>
   </div>
 
-  <!-- Navigation -->
   <div class="tabs">
     <button class="tab active" id="tab1Btn" onclick="switchTab(1)">1. Accueil &amp; Prévisionnel</button>
     <button class="tab" id="tab2Btn" onclick="switchTab(2)">2. Relevés PDF &amp; Graphiques</button>
   </div>
 
-  <!-- VOLET 1 -->
   <div id="tab1">
     <div class="kpi-grid">
       <div class="kpi"><div class="kpi-label">Recettes du mois</div><div class="kpi-val" id="kpiIncome">0 €</div></div>
@@ -158,10 +153,8 @@
       <div class="kpi highlight"><div class="kpi-label">Reste à vivre prévisionnel</div><div class="kpi-val" id="kpiLeft">0 €</div></div>
     </div>
 
-    <!-- Vue par compte -->
     <div class="accounts-grid" id="accountsSummary"></div>
 
-    <!-- Recettes -->
     <div class="card">
       <h3 class="tile-title" style="margin-bottom:4px;">Recettes du mois</h3>
       <div class="subtitle" style="margin-bottom:10px;">Fixe Melody : 2 400 € brut. Renseigne ta prime variable dès la dernière semaine du mois.</div>
@@ -176,7 +169,6 @@
       </div>
     </div>
 
-    <!-- Tuiles pliables : Prélèvements auto & Enveloppes -->
     <div class="tiles-grid">
       <div class="card">
         <div class="tile-header" onclick="toggleTile('fixed')">
@@ -231,7 +223,6 @@
       </div>
     </div>
 
-    <!-- Achats ponctuels & plusieurs fois avec date de fin -->
     <div class="card">
       <h3 class="tile-title" style="margin-bottom:4px;">Achats ponctuels &amp; paiements en plusieurs fois (3x / 4x)</h3>
       <div class="subtitle" style="margin-bottom:10px;">Indique la date de fin de mensualité : les mensualités échues ne sont plus comptées dans le prévisionnel.</div>
@@ -255,10 +246,9 @@
     </div>
   </div>
 
-  <!-- VOLET 2 -->
   <div id="tab2" class="hidden">
     <div class="card">
-      <h3 class="tile-title" style="margin-bottom:6px;">Importer un relevé de compte (PDF, CSV ou TXT)</h3>
+      <h3 class="tile-title" style="margin-bottom:6px;">Importer un relevé bancaire (PDF, CSV, TXT)</h3>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
         <span class="subtitle">Compte concerné par le relevé :</span>
         <select id="pdfAccount">
@@ -309,6 +299,7 @@
         <thead>
           <tr>
             <th>Compte</th>
+            <th>Sens</th>
             <th>Libellé</th>
             <th>Montant</th>
             <th>Catégorie</th>
@@ -328,7 +319,7 @@
 
   const GOAL_AMOUNT = 8000;
   const GOAL_DATE = new Date('2027-12-31T23:59:59');
-  const STORAGE_KEY = 'budgetFamilleV4_2026';
+  const STORAGE_KEY = 'budgetFamilleV5_2026';
   const TILE_OPEN = { fixed: false, env: false };
 
   function createDefaultState() {
@@ -376,8 +367,7 @@
   function formatMonthLabel(ym) {
     if (!ym) return 'Budget Famille';
     const [y, m] = ym.split('-').map(Number);
-    const d = new Date(y, m - 1, 1);
-    const txt = d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    const txt = new Date(y, m - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
     return txt.charAt(0).toUpperCase() + txt.slice(1);
   }
 
@@ -395,10 +385,7 @@
     return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n || 0) + ' €';
   }
 
-  function isExtraActive(item, ym) {
-    if (!item.endMonth) return true;
-    return ym <= item.endMonth;
-  }
+  function isExtraActive(item, ym) { return !item.endMonth || ym <= item.endMonth; }
 
   function toggleTile(key) {
     TILE_OPEN[key] = !TILE_OPEN[key];
@@ -466,13 +453,11 @@
     const ym = currentMonthKey();
     document.getElementById('monthBanner').textContent = 'Budget Famille — ' + formatMonthLabel(ym);
     renderGoal();
-
     const m = getMonthData(ym);
     document.getElementById('incMelodyFix').value = m.income.melodyFix ?? '';
     document.getElementById('incMelodyVar').value = m.income.melodyVar || '';
     document.getElementById('incPartner').value = m.income.partner ?? '';
     document.getElementById('incOther').value = m.income.other ?? '';
-
     renderFixed();
     renderEnv();
     renderExtras();
@@ -481,9 +466,7 @@
     renderTab2();
   }
 
-  function accLabel(a) {
-    return a === 'melody' ? 'Melody' : a === 'badem' ? 'Badem' : 'Commun';
-  }
+  function accLabel(a) { return a === 'melody' ? 'Melody' : a === 'badem' ? 'Badem' : 'Commun'; }
 
   function renderFixed() {
     const total = state.fixed.reduce((s, x) => s + (x.amount || 0), 0);
@@ -595,7 +578,6 @@
 
   function renderAccounts() {
     const ym = currentMonthKey();
-    const m = getMonthData(ym);
     const sumByAcc = (list) => {
       const res = { commun: 0, melody: 0, badem: 0 };
       list.forEach(x => { res[x.account || 'commun'] = (res[x.account || 'commun'] || 0) + (x.amount || 0); });
@@ -606,9 +588,9 @@
     const ex = sumByAcc(state.extras.filter(x => isExtraActive(x, ym)));
 
     const cards = [
-      { key: 'commun', title: 'Compte commun', rec: (m.income.melodyFix || 0) + (m.income.partner || 0) + (m.income.other || 0) + (m.income.melodyVar || 0) },
-      { key: 'melody', title: 'Compte Melody', rec: 0 },
-      { key: 'badem', title: 'Compte Badem', rec: 0 }
+      { key: 'commun', title: 'Compte commun' },
+      { key: 'melody', title: 'Compte Melody' },
+      { key: 'badem', title: 'Compte Badem' }
     ];
 
     document.getElementById('accountsSummary').innerHTML = cards.map(c => {
@@ -624,7 +606,6 @@
     }).join('');
   }
 
-  /* Import PDF / CSV / TXT */
   function handleBankFile(e) {
     if (e.target.files.length) handleFile(e.target.files[0]);
   }
@@ -633,7 +614,7 @@
     const account = document.getElementById('pdfAccount').value;
     const status = document.getElementById('importStatus');
     status.textContent = 'Lecture du relevé en cours...';
-    let rawText = '';
+    let lines = [];
 
     try {
       if (file.name.toLowerCase().endsWith('.pdf')) {
@@ -643,12 +624,23 @@
         for (let p = 1; p <= pdf.numPages; p++) {
           const page = await pdf.getPage(p);
           const content = await page.getTextContent();
-          rawText += content.items.map(it => it.str).join(' ') + '\n';
+          const byY = new Map();
+          for (const it of content.items) {
+            const y = Math.round(it.transform[5] / 4) * 4;
+            if (!byY.has(y)) byY.set(y, []);
+            byY.get(y).push({ x: it.transform[4], str: it.str.trim() });
+          }
+          const sortedY = [...byY.keys()].sort((a, b) => b - a);
+          for (const y of sortedY) {
+            const row = byY.get(y).sort((a, b) => a.x - b.x).map(o => o.str).filter(Boolean).join(' ');
+            if (row) lines.push(row);
+          }
         }
       } else {
-        rawText = await file.text();
+        lines = (await file.text()).split(/\r?\n/);
       }
-      const txs = extractTransactions(rawText, account);
+
+      const txs = extractTransactions(lines.join('\n'), account);
       const m = getMonthData(currentMonthKey());
       m.transactions = [...(m.transactions || []), ...txs];
       persist();
@@ -661,26 +653,42 @@
 
   function guessCategory(label) {
     const l = label.toLowerCase();
-    if (/leclerc|lidl|carrefour|auchan|intermarche|courses|super u|monoprix/.test(l)) return 'Courses';
-    if (/total|essence|station|bp|shell|carburant|peage|telepeage/.test(l)) return 'Essence';
+    if (/leclerc|lidl|carrefour|auchan|intermarche|courses|super u|monoprix|uber eats|yi mei/.test(l)) return 'Courses';
+    if (/total|essence|station|bp|shell|carburant|peage|telepeage|indigo/.test(l)) return 'Essence';
     if (/cantine|periscolaire|nounou/.test(l)) return 'Cantine École';
-    if (/frais|commission|cotisation|agios/.test(l)) return 'Frais bancaires';
-    if (/restau|cine|loisir|sephora|amazon|vinted|zara|shein|action|ikea/.test(l)) return 'Loisirs personnels';
+    if (/frais|commission|cotisation|agios|relance|offre confort/.test(l)) return 'Frais bancaires';
+    if (/restau|cine|loisir|sephora|klarna|vinted|zara|shein|action|ikea|solina/.test(l)) return 'Loisirs personnels';
     if (/prlv|assurance|credit|loyer|edf|engie|eau|orange|sfr|free|basicfit|fitness/.test(l)) return 'Prélèvements fixes';
     return 'Autres / À classer';
   }
 
   function extractTransactions(text, account) {
-    const chunks = text.split(/(?=\d{2}[\/.-]\d{2}(?:[\/.-]\d{2,4})?)|\r?\n/);
+    const rawLines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const txs = [];
-    for (const chunk of chunks) {
-      const match = chunk.match(/(-?\d[\d\s]*[.,]\d{2})/);
+    const amountRegex = /([+-]\s*\d[\d\s]*[.,]\d{2})\s*$/;
+
+    for (let i = 0; i < rawLines.length; i++) {
+      const line = rawLines[i];
+      if (/solde\s+(debiteur|crediteur)|total\s+de\s+-|page\s+\d+\/\d+|synthese\s+de\s+vos\s+comptes/i.test(line)) continue;
+      const match = line.match(amountRegex);
       if (!match) continue;
-      const amt = parseFloat(match[1].replace(/\s+/g, '').replace(',', '.'));
-      if (!Number.isFinite(amt) || amt >= 0) continue;
-      const label = chunk.replace(match[0], '').replace(/\s+/g, ' ').trim().slice(0, 65);
-      if (!label) continue;
-      txs.push({ account, label, amount: Math.abs(amt), category: guessCategory(label) });
+
+      const normalized = match[1].replace(/\s+/g, '').replace(',', '.');
+      const amt = parseFloat(normalized);
+      if (!Number.isFinite(amt)) continue;
+
+      let label = line.replace(match[0], '').replace(/^\d{2}\/\d{2}\/\d{4}\s*(\d{2}\/\d{2}\/\d{4}\s*)?/, '').trim();
+      if (!label && i > 0) label = rawLines[i - 1].slice(0, 65);
+      label = label.replace(/\s+/g, ' ').slice(0, 65) || 'Opération';
+
+      const type = amt >= 0 ? 'credit' : 'debit';
+      txs.push({
+        account,
+        type,
+        label,
+        amount: Math.abs(amt),
+        category: amt >= 0 ? 'Recette / Remboursement' : guessCategory(label)
+      });
     }
     return txs;
   }
@@ -690,7 +698,9 @@
     const m = getMonthData(ym);
     const txs = m.transactions || [];
     const actualByCat = {};
-    txs.forEach(t => { actualByCat[t.category] = (actualByCat[t.category] || 0) + t.amount; });
+    txs.filter(t => t.type !== 'credit').forEach(t => {
+      actualByCat[t.category] = (actualByCat[t.category] || 0) + t.amount;
+    });
 
     const cats = [
       { label: 'Prélèvements fixes', budget: state.fixed.reduce((s, x) => s + (x.amount || 0), 0) },
@@ -725,12 +735,13 @@
     }
     txEmpty.classList.add('hidden');
     txTable.classList.remove('hidden');
-    const opts = cats.map(c => c.label);
+    const opts = [...cats.map(c => c.label), 'Recette / Remboursement'];
     document.getElementById('txBody').innerHTML = txs.map((t, i) => `
       <tr>
         <td>${accLabel(t.account)}</td>
+        <td><span class="badge ${t.type === 'credit' ? 'badge-green' : 'badge-red'}">${t.type === 'credit' ? 'Crédit' : 'Débit'}</span></td>
         <td>${t.label}</td>
-        <td><strong>${fmt(t.amount)}</strong></td>
+        <td><strong>${t.type === 'credit' ? '+' : '-'}${fmt(t.amount)}</strong></td>
         <td>
           <select onchange="getMonthData(currentMonthKey()).transactions[${i}].category=this.value;persist();renderTab2();">
             ${opts.map(o => `<option value="${o}" ${t.category===o?'selected':''}>${o}</option>`).join('')}
@@ -741,8 +752,9 @@
   }
 
   function renderCharts(m, cats, actualByCat) {
-    const rev = (m.income.melodyFix || 0) + (m.income.melodyVar || 0) + (m.income.partner || 0) + (m.income.other || 0);
-    const dep = cats.reduce((s, c) => s + (actualByCat[c.label] || 0), 0) || cats.reduce((s, c) => s + c.budget, 0);
+    const importedCredits = (m.transactions || []).filter(t => t.type === 'credit').reduce((s, t) => s + t.amount, 0);
+    const rev = importedCredits || ((m.income.melodyFix || 0) + (m.income.melodyVar || 0) + (m.income.partner || 0) + (m.income.other || 0));
+    const dep = Object.values(actualByCat).reduce((s, v) => s + v, 0) || cats.reduce((s, c) => s + c.budget, 0);
     const sav = Math.max(0, rev - dep);
     const maxVal = Math.max(rev, dep, sav, 1);
 
@@ -758,7 +770,7 @@
     const palette = ['#556b5d', '#6b4f3a', '#c68b59', '#3b6e8c', '#b42318', '#8c7a6b', '#2b9348', '#d4a373', '#6d597a'];
     const slices = cats.map((c, i) => ({
       label: c.label,
-      val: actualByCat[c.label] || c.budget || 0,
+      val: actualByCat[c.label] || 0,
       color: palette[i % palette.length]
     })).filter(s => s.val > 0);
     const sum = slices.reduce((s, x) => s + x.val, 0) || 1;
@@ -774,7 +786,9 @@
       return `<path d="M 75 75 L ${x1} ${y1} A 65 65 0 ${large} 1 ${x2} ${y2} Z" fill="${s.color}" />`;
     }).join('');
 
-    document.getElementById('chartPie').innerHTML = `<svg viewBox="0 0 150 150" style="width:180px;height:180px;display:block;margin:0 auto;">${paths}</svg>`;
+    document.getElementById('chartPie').innerHTML = slices.length
+      ? `<svg viewBox="0 0 150 150" style="width:180px;height:180px;display:block;margin:0 auto;">${paths}</svg>`
+      : `<div class="subtitle" style="text-align:center;padding:30px 0;">Importe un relevé pour afficher la répartition réelle.</div>`;
     document.getElementById('pieLegend').innerHTML = slices.map(s =>
       `<span><i class="dot" style="background:${s.color}"></i>${s.label} (${((s.val/sum)*100).toFixed(0)}%)</span>`
     ).join('');
