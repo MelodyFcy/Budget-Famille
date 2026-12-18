@@ -67,4 +67,748 @@
     /* Tuiles pliables */
     .tiles-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; margin-bottom: 16px; }
     .tile-header { display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; }
-    .tile-title { font
+    .tile-title { font-size: 1.08rem; font-weight: 800; margin: 0; }
+    .tile-right { display: flex; align-items: center; gap: 10px; }
+    .tile-total { font-size: 1.2rem; font-weight: 800; color: var(--accent); }
+    .chevron { font-size: 1.1rem; color: var(--muted); transition: transform 0.2s; }
+    .chevron.open { transform: rotate(180deg); }
+    .tile-body { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+
+    .row-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--border); }
+    .row-item:last-child { border-bottom: none; }
+    .row-meta { font-size: 0.78rem; color: var(--muted); }
+    .row-item input[type="number"] { width: 100px; text-align: right; }
+    .add-row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .add-row input[type="text"] { flex: 1; min-width: 140px; }
+    .add-row input[type="number"] { width: 105px; }
+
+    .badge { padding: 3px 8px; border-radius: 99px; font-weight: 700; font-size: 0.76rem; display: inline-block; }
+    .badge-green { background: var(--green-soft); color: var(--green); }
+    .badge-red { background: var(--red-soft); color: var(--red); }
+    .badge-amber { background: var(--amber-soft); color: var(--amber); }
+
+    /* Volet 2 & Graphiques */
+    .dropzone {
+      border: 2px dashed var(--accent);
+      background: var(--accent-soft);
+      border-radius: var(--radius);
+      padding: 24px;
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 14px;
+    }
+    .dropzone.dragover { background: #d4e3d9; }
+    .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.82rem; margin-top: 8px; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div>
+      <div class="month-banner" id="monthBanner">Budget Famille</div>
+      <div class="subtitle">Pilotage mensuel • Comptes Commun, Melody &amp; Badem</div>
+    </div>
+    <div class="header-actions">
+      <input type="month" id="monthPicker" />
+      <button class="btn-ghost" onclick="exportData()">Sauvegarder</button>
+      <button class="btn-ghost" onclick="document.getElementById('importFile').click()">Importer JSON</button>
+      <button class="btn-ghost" onclick="resetToExcelDefaults()">Réinitialiser 2026</button>
+      <input type="file" id="importFile" accept=".json" class="hidden" onchange="importData(event)" />
+    </div>
+  </header>
+
+  <!-- Objectif 8 000 € -->
+  <div class="card">
+    <div class="goal-top">
+      <div class="goal-title">Objectif Épargne : 8 000 € au 31/12/2027</div>
+      <div style="display:flex;align-items:center;gap:8px;font-size:0.9rem;">
+        <span>Épargne actuelle :</span>
+        <input type="number" id="currentSavings" style="width:110px;text-align:right;font-weight:700;" oninput="saveSavings()" /> €
+      </div>
+    </div>
+    <div class="progress-bg"><div class="progress-fill" id="goalBar" style="width:0%"></div></div>
+    <div class="goal-meta">
+      <span id="goalPercent">0% atteint</span>
+      <span id="goalRemaining">Reste : 8 000 €</span>
+      <span id="goalMonthly">Rythme conseillé : — €/mois</span>
+    </div>
+  </div>
+
+  <!-- Navigation -->
+  <div class="tabs">
+    <button class="tab active" id="tab1Btn" onclick="switchTab(1)">1. Accueil &amp; Prévisionnel</button>
+    <button class="tab" id="tab2Btn" onclick="switchTab(2)">2. Relevés PDF &amp; Graphiques</button>
+  </div>
+
+  <!-- VOLET 1 -->
+  <div id="tab1">
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-label">Recettes du mois</div><div class="kpi-val" id="kpiIncome">0 €</div></div>
+      <div class="kpi"><div class="kpi-label">Prélèvements auto</div><div class="kpi-val" id="kpiFixed">0 €</div></div>
+      <div class="kpi"><div class="kpi-label">Enveloppes + 3x/4x actifs</div><div class="kpi-val" id="kpiVar">0 €</div></div>
+      <div class="kpi highlight"><div class="kpi-label">Reste à vivre prévisionnel</div><div class="kpi-val" id="kpiLeft">0 €</div></div>
+    </div>
+
+    <!-- Vue par compte -->
+    <div class="accounts-grid" id="accountsSummary"></div>
+
+    <!-- Recettes -->
+    <div class="card">
+      <h3 class="tile-title" style="margin-bottom:4px;">Recettes du mois</h3>
+      <div class="subtitle" style="margin-bottom:10px;">Fixe Melody : 2 400 € brut. Renseigne ta prime variable dès la dernière semaine du mois.</div>
+      <div class="tiles-grid" style="margin-bottom:0;">
+        <div class="row-item"><span>Salaire Melody (auto)</span><input type="number" step="0.01" id="incMelodyFix" oninput="saveMonthIncome()" /></div>
+        <div class="row-item" style="background:var(--accent-soft);padding:6px 10px;border-radius:10px;">
+          <span style="font-weight:700;color:var(--accent);">Prime / Variable Melody</span>
+          <input type="number" step="0.01" id="incMelodyVar" placeholder="0" oninput="saveMonthIncome()" />
+        </div>
+        <div class="row-item"><span>Salaire Badem (auto)</span><input type="number" step="0.01" id="incPartner" oninput="saveMonthIncome()" /></div>
+        <div class="row-item"><span>PAJE emploi + CAF (auto)</span><input type="number" step="0.01" id="incOther" oninput="saveMonthIncome()" /></div>
+      </div>
+    </div>
+
+    <!-- Tuiles pliables : Prélèvements auto & Enveloppes -->
+    <div class="tiles-grid">
+      <div class="card">
+        <div class="tile-header" onclick="toggleTile('fixed')">
+          <div>
+            <h3 class="tile-title">Prélèvements automatiques</h3>
+            <div class="row-meta">Cliquer sur la flèche pour voir/modifier le détail</div>
+          </div>
+          <div class="tile-right">
+            <span class="tile-total" id="fixedTileTotal">0 €</span>
+            <span class="chevron" id="chev-fixed">▾</span>
+          </div>
+        </div>
+        <div class="tile-body hidden" id="body-fixed">
+          <div id="fixedList"></div>
+          <div class="add-row">
+            <input type="text" id="newFixedLabel" placeholder="Nouveau prélèvement..." />
+            <select id="newFixedAccount">
+              <option value="commun">Commun</option>
+              <option value="melody">Melody</option>
+              <option value="badem">Badem</option>
+            </select>
+            <input type="number" step="0.01" id="newFixedAmount" placeholder="€" />
+            <button class="btn-primary" onclick="addFixed()">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="tile-header" onclick="toggleTile('env')">
+          <div>
+            <h3 class="tile-title">Enveloppes mensuelles</h3>
+            <div class="row-meta">Cliquer sur la flèche pour voir/modifier le détail</div>
+          </div>
+          <div class="tile-right">
+            <span class="tile-total" id="envTileTotal">0 €</span>
+            <span class="chevron" id="chev-env">▾</span>
+          </div>
+        </div>
+        <div class="tile-body hidden" id="body-env">
+          <div id="envList"></div>
+          <div class="add-row">
+            <input type="text" id="newEnvLabel" placeholder="Nouvelle enveloppe..." />
+            <select id="newEnvAccount">
+              <option value="commun">Commun</option>
+              <option value="melody">Melody</option>
+              <option value="badem">Badem</option>
+            </select>
+            <input type="number" step="0.01" id="newEnvAmount" placeholder="€" />
+            <button class="btn-primary" onclick="addEnv()">+</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Achats ponctuels & plusieurs fois avec date de fin -->
+    <div class="card">
+      <h3 class="tile-title" style="margin-bottom:4px;">Achats ponctuels &amp; paiements en plusieurs fois (3x / 4x)</h3>
+      <div class="subtitle" style="margin-bottom:10px;">Indique la date de fin de mensualité : les mensualités échues ne sont plus comptées dans le prévisionnel.</div>
+      <div id="extraList"></div>
+      <div class="add-row">
+        <input type="text" id="newExtraLabel" placeholder="Ex: Canapé, Garagiste, Téléphone..." />
+        <select id="newExtraType">
+          <option value="Ponctuel">Ponctuel</option>
+          <option value="3x">3x</option>
+          <option value="4x">4x</option>
+        </select>
+        <select id="newExtraAccount">
+          <option value="commun">Commun</option>
+          <option value="melody">Melody</option>
+          <option value="badem">Badem</option>
+        </select>
+        <input type="month" id="newExtraEnd" title="Date de fin de mensualité" />
+        <input type="number" step="0.01" id="newExtraAmount" placeholder="€/mois" />
+        <button class="btn-primary" onclick="addExtra()">Ajouter</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VOLET 2 -->
+  <div id="tab2" class="hidden">
+    <div class="card">
+      <h3 class="tile-title" style="margin-bottom:6px;">Importer un relevé de compte (PDF, CSV ou TXT)</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
+        <span class="subtitle">Compte concerné par le relevé :</span>
+        <select id="pdfAccount">
+          <option value="commun">Compte commun</option>
+          <option value="melody">Compte Melody</option>
+          <option value="badem">Compte Badem</option>
+        </select>
+      </div>
+      <div class="dropzone" id="dropzone" onclick="document.getElementById('bankFile').click()">
+        <strong>Glisse ton relevé PDF ici</strong> ou clique pour choisir un fichier (.pdf, .csv, .txt)
+        <input type="file" id="bankFile" accept=".pdf,.csv,.txt" class="hidden" onchange="handleBankFile(event)" />
+      </div>
+      <div id="importStatus" class="subtitle"></div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="card">
+        <h3 class="tile-title" style="margin-bottom:8px;">Revenus vs Dépenses &amp; Épargne</h3>
+        <div id="chartRevExp"></div>
+      </div>
+      <div class="card">
+        <h3 class="tile-title" style="margin-bottom:8px;">Répartition des dépenses (Camembert)</h3>
+        <div id="chartPie"></div>
+        <div class="legend" id="pieLegend"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 class="tile-title" style="margin-bottom:10px;">Prévu vs Réel (Points de vigilance)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Poste / Enveloppe</th>
+            <th>Prévu</th>
+            <th>Réel</th>
+            <th>Écart</th>
+            <th>Statut</th>
+          </tr>
+        </thead>
+        <tbody id="compBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3 class="tile-title" style="margin-bottom:10px;">Mouvements importés</h3>
+      <div id="txEmpty" class="subtitle">Aucun relevé importé pour ce mois.</div>
+      <table id="txTable" class="hidden">
+        <thead>
+          <tr>
+            <th>Compte</th>
+            <th>Libellé</th>
+            <th>Montant</th>
+            <th>Catégorie</th>
+          </tr>
+        </thead>
+        <tbody id="txBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  if (window.pdfjsLib) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+
+  const GOAL_AMOUNT = 8000;
+  const GOAL_DATE = new Date('2027-12-31T23:59:59');
+  const STORAGE_KEY = 'budgetFamilleV4_2026';
+  const TILE_OPEN = { fixed: false, env: false };
+
+  function createDefaultState() {
+    return {
+      savings: 0,
+      fixed: [
+        { id: 'f1', label: 'Nounou', amount: 600.00, account: 'commun' },
+        { id: 'f2', label: 'Prêt immo', amount: 710.48, account: 'commun' },
+        { id: 'f3', label: 'Prêt immo assurance', amount: 20.52, account: 'commun' },
+        { id: 'f4', label: 'Prêt conso besoin trésorerie', amount: 177.67, account: 'commun' },
+        { id: 'f5', label: 'Prêt crédit renouvelable cuisine', amount: 204.00, account: 'commun' },
+        { id: 'f6', label: 'Assurances voiture', amount: 78.24, account: 'commun' },
+        { id: 'f7', label: 'Assurance maison', amount: 42.88, account: 'commun' },
+        { id: 'f8', label: 'Prêt voiture + travaux', amount: 649.28, account: 'commun' },
+        { id: 'f9', label: 'Prêt action logement', amount: 153.53, account: 'commun' },
+        { id: 'f10', label: 'Engie', amount: 169.00, account: 'commun' },
+        { id: 'f11', label: 'Mobile SFR', amount: 8.99, account: 'commun' },
+        { id: 'f12', label: 'Fitness Park', amount: 34.95, account: 'commun' },
+        { id: 'f13', label: 'Impôts locaux', amount: 100.00, account: 'commun' },
+        { id: 'f14', label: 'BasicFit', amount: 24.99, account: 'melody' },
+        { id: 'f15', label: 'Télépéage', amount: 45.00, account: 'badem' }
+      ],
+      envelopes: [
+        { id: 'e1', label: 'Courses', amount: 600.00, account: 'commun' },
+        { id: 'e2', label: 'Essence', amount: 180.00, account: 'commun' },
+        { id: 'e3', label: 'Cantine Péri', amount: 40.00, account: 'commun' },
+        { id: 'e4', label: 'Cantine École', amount: 88.20, account: 'commun' },
+        { id: 'e5', label: 'Périscolaire', amount: 80.00, account: 'commun' },
+        { id: 'e6', label: 'Lafitte participation', amount: 26.84, account: 'commun' },
+        { id: 'e7', label: "Fonds d'urgence", amount: 150.00, account: 'commun' },
+        { id: 'e8', label: 'Régularisations', amount: 47.65, account: 'commun' },
+        { id: 'e9', label: 'Loisirs personnels', amount: 100.00, account: 'melody' }
+      ],
+      extras: [],
+      months: {}
+    };
+  }
+
+  let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || createDefaultState();
+  if (!Array.isArray(state.extras)) state.extras = [];
+
+  function persist() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  function currentMonthKey() { return document.getElementById('monthPicker').value; }
+
+  function formatMonthLabel(ym) {
+    if (!ym) return 'Budget Famille';
+    const [y, m] = ym.split('-').map(Number);
+    const d = new Date(y, m - 1, 1);
+    const txt = d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    return txt.charAt(0).toUpperCase() + txt.slice(1);
+  }
+
+  function getMonthData(key) {
+    if (!state.months[key]) {
+      state.months[key] = {
+        income: { melodyFix: 2000.00, melodyVar: 0, partner: 2000.00, other: 601.34 },
+        transactions: []
+      };
+    }
+    return state.months[key];
+  }
+
+  function fmt(n) {
+    return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n || 0) + ' €';
+  }
+
+  function isExtraActive(item, ym) {
+    if (!item.endMonth) return true;
+    return ym <= item.endMonth;
+  }
+
+  function toggleTile(key) {
+    TILE_OPEN[key] = !TILE_OPEN[key];
+    document.getElementById('body-' + key).classList.toggle('hidden', !TILE_OPEN[key]);
+    document.getElementById('chev-' + key).classList.toggle('open', TILE_OPEN[key]);
+  }
+
+  function switchTab(n) {
+    document.getElementById('tab1').classList.toggle('hidden', n !== 1);
+    document.getElementById('tab2').classList.toggle('hidden', n !== 2);
+    document.getElementById('tab1Btn').classList.toggle('active', n === 1);
+    document.getElementById('tab2Btn').classList.toggle('active', n === 2);
+    if (n === 2) renderTab2();
+  }
+
+  function init() {
+    const ym = new Date().toISOString().slice(0, 7);
+    const picker = document.getElementById('monthPicker');
+    picker.value = ym;
+    picker.addEventListener('change', renderAll);
+
+    const dz = document.getElementById('dropzone');
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', e => {
+      e.preventDefault();
+      dz.classList.remove('dragover');
+      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+
+    renderAll();
+  }
+
+  function saveSavings() {
+    state.savings = parseFloat(document.getElementById('currentSavings').value) || 0;
+    persist();
+    renderGoal();
+  }
+
+  function renderGoal() {
+    const saved = state.savings || 0;
+    document.getElementById('currentSavings').value = saved || '';
+    const pct = Math.min(100, Math.max(0, (saved / GOAL_AMOUNT) * 100));
+    const rem = Math.max(0, GOAL_AMOUNT - saved);
+    const now = new Date();
+    const monthsLeft = Math.max(1, (GOAL_DATE.getFullYear() - now.getFullYear()) * 12 + (GOAL_DATE.getMonth() - now.getMonth()) + 1);
+    document.getElementById('goalBar').style.width = pct.toFixed(1) + '%';
+    document.getElementById('goalPercent').textContent = pct.toFixed(1) + '% atteint';
+    document.getElementById('goalRemaining').textContent = 'Reste : ' + fmt(rem);
+    document.getElementById('goalMonthly').textContent = 'Rythme conseillé : ' + fmt(rem / monthsLeft) + ' / mois (' + monthsLeft + ' mois)';
+  }
+
+  function saveMonthIncome() {
+    const m = getMonthData(currentMonthKey());
+    m.income.melodyFix = parseFloat(document.getElementById('incMelodyFix').value) || 0;
+    m.income.melodyVar = parseFloat(document.getElementById('incMelodyVar').value) || 0;
+    m.income.partner = parseFloat(document.getElementById('incPartner').value) || 0;
+    m.income.other = parseFloat(document.getElementById('incOther').value) || 0;
+    persist();
+    renderKPIs();
+    renderAccounts();
+  }
+
+  function renderAll() {
+    const ym = currentMonthKey();
+    document.getElementById('monthBanner').textContent = 'Budget Famille — ' + formatMonthLabel(ym);
+    renderGoal();
+
+    const m = getMonthData(ym);
+    document.getElementById('incMelodyFix').value = m.income.melodyFix ?? '';
+    document.getElementById('incMelodyVar').value = m.income.melodyVar || '';
+    document.getElementById('incPartner').value = m.income.partner ?? '';
+    document.getElementById('incOther').value = m.income.other ?? '';
+
+    renderFixed();
+    renderEnv();
+    renderExtras();
+    renderKPIs();
+    renderAccounts();
+    renderTab2();
+  }
+
+  function accLabel(a) {
+    return a === 'melody' ? 'Melody' : a === 'badem' ? 'Badem' : 'Commun';
+  }
+
+  function renderFixed() {
+    const total = state.fixed.reduce((s, x) => s + (x.amount || 0), 0);
+    document.getElementById('fixedTileTotal').textContent = fmt(total);
+    document.getElementById('fixedList').innerHTML = state.fixed.map((item, i) => `
+      <div class="row-item">
+        <div><strong>${item.label}</strong> <span class="row-meta">(${accLabel(item.account)})</span></div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input type="number" step="0.01" value="${item.amount}" oninput="state.fixed[${i}].amount=parseFloat(this.value)||0;persist();renderKPIs();renderAccounts();document.getElementById('fixedTileTotal').textContent=fmt(state.fixed.reduce((s,x)=>s+(x.amount||0),0));" />
+          <button class="btn-danger" onclick="state.fixed.splice(${i},1);persist();renderAll();">×</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function addFixed() {
+    const label = document.getElementById('newFixedLabel').value.trim();
+    const account = document.getElementById('newFixedAccount').value;
+    const amount = parseFloat(document.getElementById('newFixedAmount').value) || 0;
+    if (!label) return;
+    state.fixed.push({ id: 'f' + Date.now(), label, account, amount });
+    document.getElementById('newFixedLabel').value = '';
+    document.getElementById('newFixedAmount').value = '';
+    persist();
+    renderAll();
+  }
+
+  function renderEnv() {
+    const total = state.envelopes.reduce((s, x) => s + (x.amount || 0), 0);
+    document.getElementById('envTileTotal').textContent = fmt(total);
+    document.getElementById('envList').innerHTML = state.envelopes.map((item, i) => `
+      <div class="row-item">
+        <div><strong>${item.label}</strong> <span class="row-meta">(${accLabel(item.account)})</span></div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input type="number" step="0.01" value="${item.amount}" oninput="state.envelopes[${i}].amount=parseFloat(this.value)||0;persist();renderKPIs();renderAccounts();document.getElementById('envTileTotal').textContent=fmt(state.envelopes.reduce((s,x)=>s+(x.amount||0),0));" />
+          <button class="btn-danger" onclick="state.envelopes.splice(${i},1);persist();renderAll();">×</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function addEnv() {
+    const label = document.getElementById('newEnvLabel').value.trim();
+    const account = document.getElementById('newEnvAccount').value;
+    const amount = parseFloat(document.getElementById('newEnvAmount').value) || 0;
+    if (!label) return;
+    state.envelopes.push({ id: 'e' + Date.now(), label, account, amount });
+    document.getElementById('newEnvLabel').value = '';
+    document.getElementById('newEnvAmount').value = '';
+    persist();
+    renderAll();
+  }
+
+  function renderExtras() {
+    const ym = currentMonthKey();
+    const el = document.getElementById('extraList');
+    if (!state.extras.length) {
+      el.innerHTML = '<div class="subtitle">Aucun achat ponctuel ou échelonné enregistré.</div>';
+      return;
+    }
+    el.innerHTML = state.extras.map((item, i) => {
+      const active = isExtraActive(item, ym);
+      return `
+        <div class="row-item">
+          <div>
+            <strong>${item.label}</strong>
+            <span class="badge ${active ? 'badge-amber' : 'badge-green'}">${item.type} • ${active ? 'Actif' : 'Terminé'}</span>
+            <span class="row-meta">${accLabel(item.account)}${item.endMonth ? ' • Fin : ' + item.endMonth : ''}</span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <strong>${fmt(item.amount)}</strong>
+            <button class="btn-danger" onclick="state.extras.splice(${i},1);persist();renderAll();">×</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function addExtra() {
+    const label = document.getElementById('newExtraLabel').value.trim();
+    const type = document.getElementById('newExtraType').value;
+    const account = document.getElementById('newExtraAccount').value;
+    const endMonth = document.getElementById('newExtraEnd').value;
+    const amount = parseFloat(document.getElementById('newExtraAmount').value) || 0;
+    if (!label || !amount) return;
+    state.extras.push({ label, type, account, endMonth, amount });
+    document.getElementById('newExtraLabel').value = '';
+    document.getElementById('newExtraAmount').value = '';
+    persist();
+    renderAll();
+  }
+
+  function renderKPIs() {
+    const ym = currentMonthKey();
+    const m = getMonthData(ym);
+    const totalInc = (m.income.melodyFix || 0) + (m.income.melodyVar || 0) + (m.income.partner || 0) + (m.income.other || 0);
+    const totalFixed = state.fixed.reduce((s, x) => s + (x.amount || 0), 0);
+    const totalEnv = state.envelopes.reduce((s, x) => s + (x.amount || 0), 0);
+    const totalExtra = state.extras.filter(x => isExtraActive(x, ym)).reduce((s, x) => s + (x.amount || 0), 0);
+    const left = totalInc - totalFixed - totalEnv - totalExtra;
+
+    document.getElementById('kpiIncome').textContent = fmt(totalInc);
+    document.getElementById('kpiFixed').textContent = fmt(totalFixed);
+    document.getElementById('kpiVar').textContent = fmt(totalEnv + totalExtra);
+    const el = document.getElementById('kpiLeft');
+    el.textContent = fmt(left);
+    el.className = 'kpi-val ' + (left >= 0 ? 'val-green' : 'val-red');
+  }
+
+  function renderAccounts() {
+    const ym = currentMonthKey();
+    const m = getMonthData(ym);
+    const sumByAcc = (list) => {
+      const res = { commun: 0, melody: 0, badem: 0 };
+      list.forEach(x => { res[x.account || 'commun'] = (res[x.account || 'commun'] || 0) + (x.amount || 0); });
+      return res;
+    };
+    const f = sumByAcc(state.fixed);
+    const e = sumByAcc(state.envelopes);
+    const ex = sumByAcc(state.extras.filter(x => isExtraActive(x, ym)));
+
+    const cards = [
+      { key: 'commun', title: 'Compte commun', rec: (m.income.melodyFix || 0) + (m.income.partner || 0) + (m.income.other || 0) + (m.income.melodyVar || 0) },
+      { key: 'melody', title: 'Compte Melody', rec: 0 },
+      { key: 'badem', title: 'Compte Badem', rec: 0 }
+    ];
+
+    document.getElementById('accountsSummary').innerHTML = cards.map(c => {
+      const out = (f[c.key] || 0) + (e[c.key] || 0) + (ex[c.key] || 0);
+      return `
+        <div class="acc-card">
+          <div class="acc-name">${c.title}</div>
+          <div class="acc-line"><span>Prélèvements auto</span><strong>${fmt(f[c.key] || 0)}</strong></div>
+          <div class="acc-line"><span>Enveloppes + 3x/4x</span><strong>${fmt((e[c.key] || 0) + (ex[c.key] || 0))}</strong></div>
+          <div class="acc-line"><span>Total engagé</span><strong>${fmt(out)}</strong></div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  /* Import PDF / CSV / TXT */
+  function handleBankFile(e) {
+    if (e.target.files.length) handleFile(e.target.files[0]);
+  }
+
+  async function handleFile(file) {
+    const account = document.getElementById('pdfAccount').value;
+    const status = document.getElementById('importStatus');
+    status.textContent = 'Lecture du relevé en cours...';
+    let rawText = '';
+
+    try {
+      if (file.name.toLowerCase().endsWith('.pdf')) {
+        if (!window.pdfjsLib) throw new Error('Lecteur PDF indisponible.');
+        const buf = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          rawText += content.items.map(it => it.str).join(' ') + '\n';
+        }
+      } else {
+        rawText = await file.text();
+      }
+      const txs = extractTransactions(rawText, account);
+      const m = getMonthData(currentMonthKey());
+      m.transactions = [...(m.transactions || []), ...txs];
+      persist();
+      status.textContent = `${txs.length} opération(s) extraite(s) depuis ${file.name}.`;
+      renderTab2();
+    } catch (err) {
+      status.textContent = 'Impossible de lire ce PDF (vérifie qu’il contient du texte et non un scan image).';
+    }
+  }
+
+  function guessCategory(label) {
+    const l = label.toLowerCase();
+    if (/leclerc|lidl|carrefour|auchan|intermarche|courses|super u|monoprix/.test(l)) return 'Courses';
+    if (/total|essence|station|bp|shell|carburant|peage|telepeage/.test(l)) return 'Essence';
+    if (/cantine|periscolaire|nounou/.test(l)) return 'Cantine École';
+    if (/frais|commission|cotisation|agios/.test(l)) return 'Frais bancaires';
+    if (/restau|cine|loisir|sephora|amazon|vinted|zara|shein|action|ikea/.test(l)) return 'Loisirs personnels';
+    if (/prlv|assurance|credit|loyer|edf|engie|eau|orange|sfr|free|basicfit|fitness/.test(l)) return 'Prélèvements fixes';
+    return 'Autres / À classer';
+  }
+
+  function extractTransactions(text, account) {
+    const chunks = text.split(/(?=\d{2}[\/.-]\d{2}(?:[\/.-]\d{2,4})?)|\r?\n/);
+    const txs = [];
+    for (const chunk of chunks) {
+      const match = chunk.match(/(-?\d[\d\s]*[.,]\d{2})/);
+      if (!match) continue;
+      const amt = parseFloat(match[1].replace(/\s+/g, '').replace(',', '.'));
+      if (!Number.isFinite(amt) || amt >= 0) continue;
+      const label = chunk.replace(match[0], '').replace(/\s+/g, ' ').trim().slice(0, 65);
+      if (!label) continue;
+      txs.push({ account, label, amount: Math.abs(amt), category: guessCategory(label) });
+    }
+    return txs;
+  }
+
+  function renderTab2() {
+    const ym = currentMonthKey();
+    const m = getMonthData(ym);
+    const txs = m.transactions || [];
+    const actualByCat = {};
+    txs.forEach(t => { actualByCat[t.category] = (actualByCat[t.category] || 0) + t.amount; });
+
+    const cats = [
+      { label: 'Prélèvements fixes', budget: state.fixed.reduce((s, x) => s + (x.amount || 0), 0) },
+      ...state.envelopes.map(e => ({ label: e.label, budget: e.amount || 0 })),
+      { label: 'Frais bancaires', budget: 0 },
+      { label: 'Autres / À classer', budget: state.extras.filter(x => isExtraActive(x, ym)).reduce((s, x) => s + (x.amount || 0), 0) }
+    ];
+
+    document.getElementById('compBody').innerHTML = cats.map(c => {
+      const real = actualByCat[c.label] || 0;
+      const diff = c.budget - real;
+      const ok = diff >= 0;
+      return `
+        <tr>
+          <td><strong>${c.label}</strong></td>
+          <td>${fmt(c.budget)}</td>
+          <td>${fmt(real)}</td>
+          <td class="${ok ? 'val-green' : 'val-red'}"><strong>${ok ? '+' : ''}${fmt(diff)}</strong></td>
+          <td><span class="badge ${ok ? 'badge-green' : 'badge-red'}">${ok ? 'Sous budget' : 'Dépassé'}</span></td>
+        </tr>
+      `;
+    }).join('');
+
+    renderCharts(m, cats, actualByCat);
+
+    const txEmpty = document.getElementById('txEmpty');
+    const txTable = document.getElementById('txTable');
+    if (!txs.length) {
+      txEmpty.classList.remove('hidden');
+      txTable.classList.add('hidden');
+      return;
+    }
+    txEmpty.classList.add('hidden');
+    txTable.classList.remove('hidden');
+    const opts = cats.map(c => c.label);
+    document.getElementById('txBody').innerHTML = txs.map((t, i) => `
+      <tr>
+        <td>${accLabel(t.account)}</td>
+        <td>${t.label}</td>
+        <td><strong>${fmt(t.amount)}</strong></td>
+        <td>
+          <select onchange="getMonthData(currentMonthKey()).transactions[${i}].category=this.value;persist();renderTab2();">
+            ${opts.map(o => `<option value="${o}" ${t.category===o?'selected':''}>${o}</option>`).join('')}
+          </select>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function renderCharts(m, cats, actualByCat) {
+    const rev = (m.income.melodyFix || 0) + (m.income.melodyVar || 0) + (m.income.partner || 0) + (m.income.other || 0);
+    const dep = cats.reduce((s, c) => s + (actualByCat[c.label] || 0), 0) || cats.reduce((s, c) => s + c.budget, 0);
+    const sav = Math.max(0, rev - dep);
+    const maxVal = Math.max(rev, dep, sav, 1);
+
+    const bar = (label, val, color) => {
+      const w = Math.min(100, (val / maxVal) * 100);
+      return `<div style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;font-size:0.86rem;"><span>${label}</span><strong>${fmt(val)}</strong></div><div class="progress-bg"><div style="width:${w}%;height:100%;background:${color};"></div></div></div>`;
+    };
+    document.getElementById('chartRevExp').innerHTML =
+      bar('Revenus totaux', rev, '#556b5d') +
+      bar('Dépenses (réel / prévu)', dep, '#b42318') +
+      bar('Épargne / marge restante', sav, '#067647');
+
+    const palette = ['#556b5d', '#6b4f3a', '#c68b59', '#3b6e8c', '#b42318', '#8c7a6b', '#2b9348', '#d4a373', '#6d597a'];
+    const slices = cats.map((c, i) => ({
+      label: c.label,
+      val: actualByCat[c.label] || c.budget || 0,
+      color: palette[i % palette.length]
+    })).filter(s => s.val > 0);
+    const sum = slices.reduce((s, x) => s + x.val, 0) || 1;
+
+    let acc = 0;
+    const paths = slices.map(s => {
+      const start = (acc / sum) * Math.PI * 2;
+      acc += s.val;
+      const end = (acc / sum) * Math.PI * 2;
+      const x1 = 75 + 65 * Math.cos(start), y1 = 75 + 65 * Math.sin(start);
+      const x2 = 75 + 65 * Math.cos(end), y2 = 75 + 65 * Math.sin(end);
+      const large = end - start > Math.PI ? 1 : 0;
+      return `<path d="M 75 75 L ${x1} ${y1} A 65 65 0 ${large} 1 ${x2} ${y2} Z" fill="${s.color}" />`;
+    }).join('');
+
+    document.getElementById('chartPie').innerHTML = `<svg viewBox="0 0 150 150" style="width:180px;height:180px;display:block;margin:0 auto;">${paths}</svg>`;
+    document.getElementById('pieLegend').innerHTML = slices.map(s =>
+      `<span><i class="dot" style="background:${s.color}"></i>${s.label} (${((s.val/sum)*100).toFixed(0)}%)</span>`
+    ).join('');
+  }
+
+  function resetToExcelDefaults() {
+    if (!confirm('Recharger les montants par défaut de 2026.xlsx ?')) return;
+    const d = createDefaultState();
+    state.fixed = d.fixed;
+    state.envelopes = d.envelopes;
+    persist();
+    renderAll();
+  }
+
+  function exportData() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'budget-famille-sauvegarde.json';
+    a.click();
+  }
+
+  function importData(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = evt => {
+      try { state = JSON.parse(evt.target.result); persist(); renderAll(); }
+      catch { alert('Fichier JSON invalide.'); }
+    };
+    reader.readAsText(file);
+  }
+
+  init();
+</script>
+</body>
+</html>
